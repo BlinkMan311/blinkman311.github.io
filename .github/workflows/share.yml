@@ -1,0 +1,77 @@
+name: Blinkman 手机分享
+run-name: Blinkman · ${{ inputs.mode }}
+on:
+  workflow_dispatch:
+    inputs:
+      link:
+        description: 公开网址或分享文字（只需粘贴一条，请先去除私人信息）
+        type: string
+      note:
+        description: 推荐语（选填，建议写一句）
+        type: string
+      headline:
+        description: 标题（选填，读不到时可手填）
+        type: string
+      category:
+        description: 分类（选填，最多 12 字）
+        type: string
+      full:
+        description: 我有转载许可，尝试保存正文与多图（默认仅摘要和封面）
+        type: boolean
+        default: false
+      mode:
+        description: 操作（撤下仅适用于手机分享）
+        type: choice
+        options: [分享, 撤下, 仅部署]
+        default: 分享
+permissions: {}
+concurrency:
+  group: blinkman-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: 准备读取工具
+        run: python -m pip install --quiet requests beautifulsoup4 'pillow>=11'
+      - name: 制作网站
+        run: python tools/mobile.py
+      - name: 只保存手机分享
+        if: inputs.mode != '仅部署'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- shares
+          git commit -m "Update Blinkman mobile cards"
+          gh auth setup-git
+          git push origin HEAD:main
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: www
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: 更新网站
+        id: publish
+        uses: actions/deploy-pages@v4
