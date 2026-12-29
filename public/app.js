@@ -14,6 +14,7 @@ const title=(kind,home=false)=>`<div class="titleline"><h2><svg viewBox="0 0 16 
 const tag=x=>`<span class="tag">${esc(x.tag)}</span>`
 const stamp=x=>`<div class="stamp">${tag(x)} <time>${esc(x.date.replaceAll('-','.'))}</time></div>`
 function thumb(x){
+if(/^[a-zA-Z0-9_-]+\.(webp|jpg|jpeg|png)$/.test(x.cover)&&!backgrounds.includes(x.cover))return '<div class="thumb bm-photo" style="background-image:url('+x.cover+')"></div>' 
 if(x.cover==='desk')return '<div class="thumb desk">'+desk+'</div>'
 if(x.cover==='palette')return '<div class="thumb"><div class="stripes">'+palettes[0].map(c=>'<i style="background:'+c+'"></i>').join('')+'</div></div>'
 const src=backgrounds.includes(x.cover)||/^data:image\/(webp|jpeg|png);base64,[a-z0-9+/=]+$/i.test(x.cover)?x.cover:backgrounds[0]
@@ -69,9 +70,13 @@ return `<div class="wrap">${head()}<div class="filters"><div class="sources">${t
 function detail(x){
 if(!x)return '<h1>没有找到这一页</h1><a class="back" href="#home">返回首页</a>'
 let w=x.type==='work',clock=x.id==='clock',tool=clock||x.id==='palette',s=x.type==='share'
+if(!tool&&!s&&(x.blocks||!w)){
+ const back=w?'<a class="back" href="#works">返回作品列表</a>':'<a class="back" href="#posts">返回文章列表</a>'
+ return back+BlinkStory.page(x)+'<button id="progress" title="回到顶部" aria-label="回到顶部"><span></span></button>'
+}
 let art=tool?`<div class="poster">${clock?'<div class="time"></div>':''}</div>${modes(false,clock)}${clock?'':'<div id="colors" class="swatches"></div><output id="notice"></output>'}`:thumb(x)
 if(!s&&x.gallery)art+='<div class="full">'+x.gallery.filter(valid).map(u=>'<img alt="附图" src="'+u+'">').join('')+'</div>';if(s)art='<div class="full">'+(x.video&&/^[\w-]+\.mp4$/.test(x.video)?`<video src="${x.video}" muted poster="${valid(x.cover)?x.cover:''}" controls loop playsinline preload="none"></video>`:cover(x))+(x.gallery||[]).filter(valid).map(u=>`<img src="${u}" alt="帖子附图" loading="lazy">`).join('')+'</div>'
-return `<a class="back" href="#${s?'home':w?'works':'posts'}">返回${s?'分享':w?'作品':'文章'}列表</a>${s?'<div class="top">'+byline(x)+star(x)+'</div>':''}<h1>${esc(x.title)}</h1>${stamp(x)}${art}${prose(x)}${safe(x.link)?'<a class="action" target="_blank" rel="noopener noreferrer" href="'+esc(x.link)+'">'+(s?'在 '+esc(x.platform)+' 查看原文':'访问作品')+'</a>':''}<button id="progress" title="回到顶部" aria-label="回到顶部"><span></span></button>`}
+return `<a class="back" href="#${s?'home':w?'works':'posts'}">返回${s?'分享':w?'作品':'文章'}列表</a>${s?'<div class="top">'+byline(x)+star(x)+'</div>':''}<h1>${esc(x.title)}</h1>${stamp(x)}${art}${x.blocks?'<div class="bm-article">'+BlinkStory.render(x.blocks)+'</div>':prose(x)}${safe(x.link)?'<a class="action" target="_blank" rel="noopener noreferrer" href="'+esc(x.link)+'">'+(s?'在 '+esc(x.platform)+' 查看原文':'访问作品')+'</a>':''}<button id="progress" title="回到顶部" aria-label="回到顶部"><span></span></button>`}
 function progress(){let b=$('#progress');if(!b)return;let d=document.documentElement.scrollHeight-innerHeight,n=Math.min(100,Math.max(0,Math.round(scrollY/Math.max(d,1)*100)));b.hidden=d<60;b.style.setProperty('--angle',n*3.6+'deg');b.firstChild.textContent=n+'%'}
 window.addEventListener('scroll',progress,{passive:true});window.addEventListener('resize',progress);document.addEventListener('load',progress,true)
 function render(){
