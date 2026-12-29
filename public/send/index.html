@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="theme-color" content="#ffda53">
+<link rel="icon" href="../cat.svg">
+<link rel="apple-touch-icon" href="../cat.svg">
+<link rel="stylesheet" href="send.css">
+<title>分享到 Blinkman</title>
+<script defer src="send.js"></script>
+</head>
+<body><main>
+<header><img src="../cat.svg" width="38" alt=""><strong>Blinkman</strong><button id="settings" aria-expanded="false">连接设置</button></header>
+<section id="setup" hidden>
+<h2>连接我的网站</h2>
+<p>仅限站主。用 BlinkMan311 登录，<a href="https://github.com/settings/personal-access-tokens/new?name=Blinkman-share&amp;target_name=BlinkMan311&amp;actions=write&amp;expires_in=90" target="_blank" rel="noopener noreferrer">创建精细授权令牌 ↗</a>。选 Only select repositories，只选 blinkman311.github.io，将 Actions 设为 Read and write，保留默认的 Metadata 读取权限。</p>
+<label>令牌<input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" autocapitalize="none"></label>
+<label class="line"><input id="remember" type="checkbox">在这台私人设备上记住</label>
+<p>令牌仅发给 GitHub。请勿发给别人。只在私人设备上记住，使用此浏览器的人也能发布。到期后需重新连接。</p>
+<p id="authStatus" role="status"></p><div class="row"><button id="bind">验证连接</button><button id="forget" hidden>断开并清除</button></div>
+</section>
+<h1>分享<span>新发现</span></h1>
+<p id="hint" role="status">粘贴公开链接，配上一句推荐。</p>
+<section id="composer">
+<div class="row"><label for="source">分享链接</label><button id="clip">粘贴</button></div>
+<textarea rows="3" id="source" maxlength="8000" placeholder="微信文章、小红书笔记、B 站视频…" spellcheck="false"></textarea>
+<output id="clean" aria-live="polite"></output>
+<label>推荐语 <small>选填</small><textarea id="note" rows="3" maxlength="3000" placeholder="哪一点让你想把它留下来？"></textarea></label>
+<details><summary>标题和分类</summary><label>标题<input id="headline" maxlength="100" placeholder="默认从原文读取"></label><label>分类<input id="category" maxlength="12" placeholder="分享"></label></details>
+<p>只公开下方链接、所填内容和自动读取的图文摘要。请先检查链接隐私。</p>
+<p id="out" hidden></p><button class="primary" id="post" disabled>确认发布</button>
+</section>
+<section hidden id="done"><h2>已提交</h2><p id="result" role="status">正在等待网站更新。</p><button id="again">再分享一条</button></section>
+<footer><a href="https://blinkman311.github.io/" rel="noopener noreferrer" target="_blank">查看 Blinkman ↗</a></footer>
+</main></body></html>
