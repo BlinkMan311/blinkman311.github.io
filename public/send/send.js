@@ -155,6 +155,7 @@ async function progress(id,ticket){
       const run=await api(actions+'runs/'+id,access)
       if(ticket!==generation)return
       if(run.status==='completed'){
+        studio.finished(run.conclusion==='success')
         $('done').querySelector('h2').textContent=run.conclusion==='success'?'发布成功':'发布未完成'
         $('result').textContent=run.conclusion==='success'?'网站已更新。若暂未显示，请稍后刷新。':'可能是重复链接、没有公开标题或部署失败。请先核对网站，再决定是否重试。'
         return
@@ -171,10 +172,17 @@ $('post').onclick=async()=>{
   try{link=parse($('source').value).href}catch{change();return}
   if(link!==$('out').textContent){change();return}
   const inputs={link,mode:'分享',note:$('note').value.trim(),category:$('category').value.trim(),headline:$('headline').value.trim(),full:false}
+  await dispatch(inputs)
+}
+async function dispatch(inputs){
+  if(pending)return
+  if(!access){panel(true);window.scrollTo(0,0);return}
   busy(true)
+  studio.lock(true)
   $('post').textContent='正在提交…'
   try{
     const data=await api(workflow+'/dispatches',access,{ref:'main',inputs})
+    studio.sent()
     $('composer').hidden=true
     $('done').hidden=false
     $('done').querySelector('h2').textContent='已提交'
@@ -185,14 +193,13 @@ $('post').onclick=async()=>{
   }catch(e){
     if(e.status===401||e.status===403){panel(true);$('authStatus').textContent=e.message}
     tell(e.status?e.message:'没有收到确认。请检查网络并先查看网站，避免重复提交。',true)
-  }finally{busy(false);window.scrollTo(0,0)}
+  }finally{busy(false);studio.lock(false);window.scrollTo(0,0)}
 }
 $('again').onclick=()=>{
   generation++
   for(const id of ['source','note','headline','category'])$(id).value=''
-  $('composer').hidden=false
+  studio.again()
   $('done').hidden=true
-  tell('粘贴公开链接，配上一句推荐。')
   change()
 }
 async function init(){
@@ -207,5 +214,6 @@ async function init(){
   }catch{tell('无法读取本机记录，需要重新连接。')}
   finally{showStatus();busy(false)}
 }
+const studio=window.startStudio({dispatch,tell,panel,connected:()=>!!access,busy:()=>pending})
 init()
 })()

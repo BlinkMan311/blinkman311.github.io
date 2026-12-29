@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' https: data:; media-src 'self' https:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="theme-color" content="#ffda53">
 <link rel="icon" href="../cat.svg">
 <link rel="apple-touch-icon" href="../cat.svg">
-<link rel="stylesheet" href="send.css">
-<title>分享到 Blinkman</title>
-<script defer src="send.js"></script>
+<link rel="stylesheet" href="send.css?v=studio1"><link rel="stylesheet" href="../story.css?v=1">
+<title>Blinkman 创作台</title>
+<script defer src="../story.js?v=1"></script><script defer src="compose.js?v=1"></script><script defer src="send.js?v=studio1"></script>
 </head>
 <body><main>
 <header><img src="../cat.svg" width="38" alt=""><strong>Blinkman</strong><button id="settings" aria-expanded="false">连接设置</button></header>
@@ -22,7 +22,8 @@
 <p>令牌仅发给 GitHub。请勿发给别人。只在私人设备上记住，使用此浏览器的人也能发布。到期后需重新连接。</p>
 <p id="authStatus" role="status"></p><div class="row"><button id="bind">验证连接</button><button id="forget" hidden>断开并清除</button></div>
 </section>
-<h1>分享<span>新发现</span></h1>
+<nav id="sections" aria-label="创作类型"><button data-mode="share" aria-pressed="true">分享</button><button data-mode="post">文章</button><button data-mode="work">作品</button><button data-mode="manage">管理</button></nav>
+<h1 id="heading">分享<span>新发现</span></h1>
 <p id="hint" role="status">粘贴公开链接，配上一句推荐。</p>
 <section id="composer">
 <div class="row"><label for="source">分享链接</label><button id="clip">粘贴</button></div>
@@ -33,6 +34,28 @@
 <p>只公开下方链接、所填内容和自动读取的图文摘要。请先检查链接隐私。</p>
 <p id="out" hidden></p><button class="primary" id="post" disabled>确认发布</button>
 </section>
+<section hidden id="writer">
+<div class="row"><span id="draft" role="status"></span><button id="reset">新建</button></div>
+<input id="subject" aria-label="标题" maxlength="100" placeholder="写一个标题">
+<details id="meta"><summary>摘要、分类与封面</summary>
+<label>摘要<input id="intro" maxlength="160" placeholder="默认提取正文"></label>
+<label>分类<input id="tag" maxlength="12" placeholder="文章"></label>
+<label>封面图片地址<input id="cover" inputmode="url" placeholder="默认取第一张配图"></label>
+<label id="externalLabel">原文或作品网址<input id="external" inputmode="url" placeholder="选填，https://…"></label>
+</details>
+<div id="toolbar" aria-label="正文排版">
+<button data-format="p">正文</button><button data-format="h2">小标题</button><button data-format="bold"><strong>加粗</strong></button><button data-format="mark">高亮</button><button data-format="blockquote">引用</button><button data-format="center">居中</button><button data-format="list">列表</button><button data-format="line">分隔</button><button data-format="undo">撤销</button></div>
+<div class="bm-article" id="editor" contenteditable="true" role="textbox" aria-label="正文内容" aria-multiline="true" data-placeholder="在这里写正文，或直接粘贴自己的公众号图文…"></div>
+<div id="insert" class="row"><button data-add="image">＋ 图片</button><button data-add="video">视频</button><button data-add="audio">音频</button><button data-add="file">文件</button><button data-add="link">链接</button></div>
+<p>文件先上传到网盘或视频平台，再插入公开链接。点击已插入的卡片可修改或移除。</p>
+<p id="writerInfo" role="status"></p>
+<div id="actions" class="row"><button id="preview">排版预览</button><button id="submitStory" class="primary">检查并发布</button></div>
+</section>
+<section id="manager" hidden><input id="filter" type="search" aria-label="搜索已发布内容" placeholder="搜索标题、分类或内容"><div class="row" id="kinds"><button data-kind="all">全部</button><button data-kind="share">分享</button><button data-kind="post">文章</button><button data-kind="work">作品</button></div><p id="stat"></p><div id="entries"></div></section>
+<dialog id="asset"><h2 id="assetTitle">插入资源</h2><label>公开网址<input type="url" id="assetUrl" placeholder="https://…" maxlength="4096"></label>
+<label id="assetCaption">名称或图注<input id="assetText" maxlength="200"></label><p id="assetHelp"></p>
+<div class="row"><button id="assetCancel">取消</button><button id="assetRemove" hidden>移除</button><button id="assetOk">插入</button></div></dialog>
+<dialog id="proof"><div class="row"><button id="continue">返回编辑</button><button id="publishNow">确认发布</button></div><p id="checkInfo"></p><div id="sample"></div></dialog>
 <section hidden id="done"><h2>已提交</h2><p id="result" role="status">正在等待网站更新。</p><button id="again">再分享一条</button></section>
 <footer><a href="https://blinkman311.github.io/" rel="noopener noreferrer" target="_blank">查看 Blinkman ↗</a></footer>
 </main></body></html>
