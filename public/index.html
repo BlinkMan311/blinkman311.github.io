@@ -1,20 +1,58 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; media-src 'self' https:; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'"><title>Blinkman · 灵感收集簿</title>
-<meta name="description" content="Blinkman 的分享、文章与作品。">
-<link rel="icon" href="cat.svg"><link rel="stylesheet" href="style.css?v=night2">
-<script src="content.js" defer></script><script src="story.js?v=1" defer></script><script src="app.js?v=studio1" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; media-src 'self' https:; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'">
+<title>Blinkman · 灵感收集簿</title>
+<meta name="description" content="Blinkman 的灵感收集簿，分享值得再看一眼的东西，也写文章，做些小作品。">
+<link rel="icon" href="cat.svg">
 <link rel="stylesheet" href="story.css?v=1">
-</head><body>
-<header><div class="wrap bar">
-<a class="brand" href="#home"><img src="cat.svg" alt="" width="35" height="35">Blinkman</a>
-<nav aria-label="主导航"><a href="#home">分享</a><a href="#posts">文章</a><a href="#works">作品</a><a href="#about">关于</a></nav>
-<div class="tools"><button id="find" title="搜索" aria-label="搜索"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7.3"/><path d="m16 16 5 5"/></svg></button><button id="theme" title="切换明暗模式" aria-label="切换明暗模式"><svg viewBox="0 0 24 24"><path d="M20.7 14.7a9 9 0 0 1-11.4-11.4 9 9 0 1 0 11.4 11.4Z"/></svg></button></div>
-</div></header>
-<main id="page"><noscript>请启用 JavaScript 查看文章和作品。</noscript></main>
-<footer><div class="wrap">© Blinkman <span>收集好奇心，偶尔写长文。</span></div></footer>
-<dialog id="search" aria-label="搜索分享、文章和作品"><div class="head"><input type="search" id="term" placeholder="搜索分享、文章和作品" aria-label="搜索关键词"><button id="close" aria-label="关闭">×</button></div><div id="results"></div></dialog>
-</body></html>
-
+<link rel="stylesheet" href="style.css?v=journal1">
+<script src="content.js" defer></script>
+<script src="story.js?v=1" defer></script>
+<script src="app.js?v=journal1" defer></script>
+</head>
+<body>
+<a href="#page" class="skip">跳到正文</a>
+<header class="mobile">
+<button id="openNav" aria-label="打开导航" aria-controls="rail" aria-expanded="false" data-glyph="menu"></button>
+<a href="#home" class="brand"><img src="cat.svg" alt="">Blinkman</a>
+<button data-find aria-label="搜索" data-glyph="search"></button>
+<button data-night aria-label="切换明暗模式"></button>
+</header>
+<div id="shade" hidden></div>
+<aside id="rail" aria-label="侧栏">
+  <div class="brandrow">
+    <a href="#home" class="brand"><img src="cat.svg" alt="">Blinkman</a>
+    <button id="collapse" aria-label="收起侧栏" title="收起侧栏" data-glyph="panel"></button>
+  </div>
+  <button id="find" data-find aria-label="搜索全站" title="搜索全站">
+    <i data-glyph="search"></i><span>搜索</span><kbd>/</kbd>
+  </button>
+  <div class="rail-scroll">
+    <nav id="mainNav" aria-label="主导航"></nav>
+    <div class="group-label">来源</div>
+    <nav id="sources" aria-label="按来源筛选"></nav>
+  </div>
+  <div class="rail-end">
+    <a id="live" href="#item/clock" title="打开海岸时钟" aria-label="打开海岸时钟" hidden><strong class="time"></strong><span id="today"></span><i class="ticks" aria-hidden="true"></i></a>
+    <div class="themes" aria-label="外观">
+      <button data-theme="light" title="浅色" aria-label="浅色" data-glyph="sun"></button>
+      <button data-theme="auto" title="跟随系统" aria-label="跟随系统" data-glyph="auto"></button>
+      <button data-theme="dark" title="深色" aria-label="深色" data-glyph="moon"></button>
+    </div>
+  </div>
+</aside>
+<div id="body">
+<main id="page" tabindex="-1"><noscript>请启用 JavaScript 查看文章和作品。</noscript></main>
+<footer><span>© Blinkman</span><button data-top>回到顶部 <i data-glyph="up"></i></button></footer>
+</div>
+<dialog id="search" aria-label="搜索分享、文章和作品">
+  <form method="dialog"><i data-glyph="search"></i><input type="search" id="term" placeholder="搜索分享、文章和作品" autocomplete="off" aria-label="搜索关键词"><button aria-label="关闭搜索" data-glyph="close"></button></form>
+  <div id="results"></div>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

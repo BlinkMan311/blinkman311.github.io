@@ -1,16 +1,12 @@
+'use strict'
 const $=s=>document.querySelector(s),page=$('#page'),blog=window.BLOG.slice().sort((a,b)=>b.date.localeCompare(a.date))
 const posts=blog.filter(x=>x.type==='post'),works=blog.filter(x=>x.type==='work')
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const backgrounds=['coast.png','dusk.png','night.png']
 const palettes=[['#2376DF','#55BAFA','#D4F7FF','#18BEDD','#192C51','#E33A38'],['#373479','#EC7E9E','#FFDB8A','#FA9C81','#693572','#AB3348'],['#10153E','#26418C','#927CC9','#455DB2','#111940','#FFB235']]
 const names=['白天','黄昏','夜晚','自动']
-let mode=0,chosen=3
-try{if(localStorage.blinkTheme==='dark'){document.body.classList.add('dark');mode=2}}catch{}
-const book='<path fill="#2369db" d="M1 3h6v1h2V3h6v11H9v1H7v-1H1z"/><path fill="#9cd8ff" d="M2 2h5v1h1v10H7v-1H2z"/><path fill="#c9edff" d="M9 3h1V2h4v10h-4v1H9z"/><path fill="#2567c5" d="M3 5h3v1H3zm0 3h3v1H3zm7-3h3v1h-3zm0 3h3v1h-3z"/>'
-const folder='<path fill="#a56317" d="M1 2h6v1h1v1h7v10H1z"/><path fill="#ffb32d" d="M2 3h4v1h1v1h7v8H2z"/><path fill="#ffe282" d="M2 7h12v6H2z"/><path fill="#f3a526" d="M2 7h12v1H2z"/>'
 const symbols=['<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/>','<path d="M2 16h20M5 20h14M6 16a6 6 0 1 1 12 0M12 3v3M3 7l2 2m16-2-2 2"/>','<path d="M20.7 14.7a9 9 0 0 1-11.4-11.4 9 9 0 1 0 11.4 11.4Z"/>']
 const desk=`<svg viewBox="0 0 60 48" shape-rendering="crispEdges"><path fill="#5e659c" d="M2 40h56v4H2z"/><path fill="#26325a" d="M13 3h31v2h2v28h-2v3h5v6H8v-6h5v-3h-2V5h2z"/><path fill="#fff1c9" d="M13 5h31v26H13zm-3 32h36v3H10z"/><path fill="#c99173" d="M40 6h4v25h-4zM15 32h27v3H15zM10 40h37v1H10z"/><path fill="#272752" d="M16 8h22v17H16zM31 27h7v2h-7z"/><path fill="#466ab8" d="M18 10h18v13H18z"/><path fill="#a0fff9" d="M21 13h3v5h-3zm9 0h3v5h-3zm-5 6h4v2h-4z"/><path fill="#62698a" d="M13 38h26v1H13z"/><path fill="#f16747" d="M16 27h3v2h-3z"/><path fill="#fff" d="M50 12h2v6h-2zm-2 2h6v2h-6zM5 22h1v5H5zm-2 2h5v1H3z"/></svg>`
-const title=(kind,home=false)=>`<div class="titleline"><h2><svg viewBox="0 0 16 16" aria-hidden="true">${kind==='posts'?book:folder}</svg>${kind==='posts'?(home?'最新文章':'全部文章'):(home?'精选作品':'全部作品')}</h2>${home?'<a href="#'+kind+'">查看全部</a>':''}</div>`
 const tag=x=>`<span class="tag">${esc(x.tag)}</span>`
 const stamp=x=>`<div class="stamp">${tag(x)} <time>${esc(x.date.replaceAll('-','.'))}</time></div>`
 function thumb(x){
@@ -19,20 +15,13 @@ if(x.cover==='desk')return '<div class="thumb desk">'+desk+'</div>'
 if(x.cover==='palette')return '<div class="thumb"><div class="stripes">'+palettes[0].map(c=>'<i style="background:'+c+'"></i>').join('')+'</div></div>'
 const src=backgrounds.includes(x.cover)||/^data:image\/(webp|jpeg|png);base64,[a-z0-9+/=]+$/i.test(x.cover)?x.cover:backgrounds[0]
 return `<div class="thumb" style="background-image:url(${src})">${x.id==='clock'?'<span class="time"></span>':''}</div>`}
-const row=x=>`<a class="row" href="#item/${esc(x.id)}">${thumb(x)}<div>${stamp(x)}<h3>${esc(x.title)}</h3><p>${esc(x.summary)}</p></div></a>`
-const project=x=>`<a class="project" href="#item/${esc(x.id)}">${thumb(x)}<h3>${esc(x.title)} ${tag(x)}</h3><p>${esc(x.summary)}</p></a>`
 function modes(hero=false,clock=false){return '<div class="modes">'+names.slice(0,clock?4:3).map((n,i)=>`<button data-scene="${i}" title="${n}" aria-label="${n}">${hero?'<svg viewBox="0 0 24 24">'+symbols[i]+'</svg>':n}</button>`).join('')+'</div>'}
-function paint(n){const p=$('.hero,.poster');if(!p)return
+function paint(n){const p=$('.poster');if(!p)return
 let h=new Date().getHours(),k=n===3?(h<6||h>=19?2:h>=17?1:0):n
 p.style.backgroundImage='url('+backgrounds[k]+')'
 document.querySelectorAll('[data-scene]').forEach(b=>{const on=Number(b.dataset.scene)===n;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)})
 if($('#colors'))$('#colors').innerHTML=palettes[k].map(c=>`<button data-copy="${c}"><i style="background:${c}"></i>${c}</button>`).join('')}
-function tick(){let now=new Date().toTimeString().slice(0,8);document.querySelectorAll('.time').forEach(a=>a.textContent=now);if(chosen===3&&$('.poster')&&now.endsWith('00:00'))paint(3)}
-setInterval(tick,1000)
-
 const shares=blog.filter(x=>x.type==='share')
-let saved=new Set(),filter='全部',layout='grid',limit=12
-try{saved=new Set(JSON.parse(localStorage.blinkStars||'[]'));layout=localStorage.blinkLayout==='list'?'list':'grid'}catch{}
 const icon=p=>'<svg viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true">'+p+'</svg>'
 const flag=icon('<path d="M6 4q0-1 1-1h10q1 0 1 1v17l-6-4-6 4Z"/>')
 const logos={
@@ -42,7 +31,7 @@ const logos={
 '收藏':flag,'网页':icon('<circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/>')}
 const tiles=icon('<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>')
 const lines=icon('<path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5"/>')
-function platform(s){return (Object.hasOwn(logos,s)?logos[s]:logos['网页'])+'<span>'+esc(s)+'</span>'}
+function platform(s){return (Object.hasOwn(logos,s)?logos[s]:logos['网页'])+'<span>'+esc(s==='X'?'X (Twitter)':s)+'</span>'}
 function star(x){return `<button class="star" data-star="${esc(x.id)}" aria-label="收藏 · ${esc(x.title)}" aria-pressed="${saved.has(x.id)}" title="${saved.has(x.id)?'取消收藏':'收藏到此设备'}">${flag}<svg class="ring" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" pathLength="100"/></svg></button>`}
 const valid=s=>/^([a-z0-9_-]+\.(png|webp|jpeg|jpg|svg)|data:image\/(webp|jpeg|png);base64,[a-z0-9+/=]+)$/i.test(s)
 const safe=s=>/^https?:\/\/[^\s<>"']+$/i.test(s||'')
@@ -51,22 +40,145 @@ for(let m of s.matchAll(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)|https?:\/\/[^\s<
 const [raw,name,href]=m,url=href||raw;h+=esc(s.slice(last,m.index))+(safe(url)?`<a rel="noopener noreferrer" target="_blank" href="${esc(url)}">${esc(name||url)}</a>`:esc(raw));last=m.index+raw.length}
 return h+esc(s.slice(last))}
 const prose=x=>'<div class="prose">'+x.body.trim().split(/\n\s*\n/).map(p=>{const [f,...a]=p.split('\n');return f.startsWith('## ')?'<h2>'+esc(f.slice(3))+'</h2>'+(a.length?'<p>'+links(a.join('\n'))+'</p>':''):'<p>'+links(p)+'</p>'}).join('')+'</div>'
-const cover=x=>valid(x.cover)?`<img loading="lazy" src="${x.cover}" alt="${esc(x.title)}">`:thumb(x)
-const byline=x=>`<div class="byline">${platform(x.platform)}<i></i><span class="author">${esc(x.author)}</span></div>`
-function card(x){return `<article class="card"><div class="top">${byline(x)}${star(x)}</div><a class="read" href="#item/${esc(x.id)}"><div class="media">${cover(x)}${x.video||x.platform==='哔哩哔哩'?'<span class="play">'+icon('<path d="M8 5v14l11-7Z" fill="white" stroke="white"/>')+'</span>':''}</div><div class="copy"><h2>${esc(x.title)}</h2><p>${esc(x.summary)}</p></div></a><div class="meta"><span># ${esc(x.tag)}</span><time>${esc(x.date.replaceAll('-','.'))}</time></div></article>`}
-const runner=()=>document.body.classList.contains('dark')?'runner.svg?v=2#night':'runner.svg?v=2'
-const head=()=>`<section class="banner"><div><h1>灵感<span>收集簿</span></h1><p>在网上闲逛，把值得再看一眼的东西留在这里。</p></div><img alt="" src="${runner()}"></section>`
-function populate(){
-let a=shares.filter(x=>filter==='全部'||(filter==='收藏'?saved.has(x.id):x.platform===filter))
-$('#count').innerHTML='<b>'+a.length+'</b> 条'
-$('#cards').className='cards '+layout
-$('#cards').innerHTML=a.slice(0,limit).map(card).join('')||'<p class="empty">'+(filter==='收藏'?'点卡片右上角的书签，就能在这台设备上找回它。':'这里还没有分享。')+'</p>'
-$('#more').hidden=a.length<=limit
-document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',filter===b.dataset.filter))
-document.querySelectorAll('[data-layout]').forEach(b=>b.setAttribute('aria-pressed',layout===b.dataset.layout))}
-function home(){
-let tabs=['全部',...new Set(shares.map(x=>x.platform)),'收藏']
-return `<div class="wrap">${head()}<div class="filters"><div class="sources">${tabs.map(s=>`<button data-filter="${esc(s)}" aria-pressed="false">${s==='全部'?s:platform(s)}</button>`).join('')}</div><span id="count"></span><div class="switch"><button data-layout="grid" aria-label="卡片视图">${tiles}</button><button data-layout="list" aria-label="列表视图">${lines}</button></div></div><section id="cards"></section><button id="more" hidden>加载更多</button></div>`}
+const cover=x=>valid(x.cover)?`<img decoding="async" loading="lazy" src="${x.cover}" alt="${esc(x.title)}">`:thumb(x)
+
+const shapes={
+  home:'<path d="M5 4h14a2 2 0 0 1 2 2v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a2 2 0 0 1 2-2Z"/><path d="M3 14h5l2 3h4l2-3h5M8 8h8"/>',
+  posts:'<path d="M12 6C9 4 6 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1Zm0 0v14"/>',
+  works:'<path d="M3 7V5q0-1 1-1h6l2 3h8q1 0 1 1v10q0 2-2 2H5q-2 0-2-2Z"/><path d="M3 10h18"/>',
+  about:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-9 16-9 16 0"/>',
+  sun:symbols[0],moon:symbols[2],
+  auto:'<rect x="2" y="4" width="20" height="14" rx="2"/><path d="M12 18v3m-4 0h8"/>',
+  panel:'<rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M9 4v16"/>',
+  search:'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
+  close:'<path d="m6 6 12 12M6 18 18 6"/>',menu:'<path d="M3 6h18M3 12h18M3 18h18"/>',
+  up:'<path d="M12 21V3m-7 7 7-7 7 7"/>',arrow:'<path d="M5 19 19 5H6m13 0v13"/>',
+  sort:'<path d="M4 6h16M4 12h11M4 18h6"/>',check:'<path d="m4 12 5 5L20 6"/>',
+  back:'<path d="M21 12H3m7 7-7-7 7-7"/>',
+  down:'<path d="m6 10 6 6 6-6"/>'
+}
+const glyph=k=>k==='stars'?flag:icon(shapes[k])
+const all=s=>[...document.querySelectorAll(s)]
+const fmt=x=>esc(x.date.replaceAll('-','.'))
+const ref=x=>'#item/'+encodeURIComponent(x.id)
+const mobile=matchMedia('(max-width: 840px)'),night=matchMedia('(prefers-color-scheme: dark)')
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+const read=(key,fallback)=>{try{return localStorage.getItem(key)||fallback}catch{return fallback}}
+const write=(key,v)=>{try{localStorage.setItem(key,v);return true}catch{return false}}
+let chosen=3, saved=new Set(),limit=12,layout=read('blinkLayout','grid')==='list'?'list':'grid'
+let theme=read('blinkTheme','auto'),order=read('blinkOrder','new'),filter='',route='',item,toastTimer
+try{saved=new Set(JSON.parse(read('blinkStars','[]')))}catch{}
+const sources=[...new Set(shares.map(x=>x.platform))].sort((a,b)=>['X','哔哩哔哩','微信公众号'].indexOf(a)-['X','哔哩哔哩','微信公众号'].indexOf(b))
+const navs={home:'分享',posts:'文章',works:'作品',stars:'收藏',about:'关于'}
+const countSaved=()=>shares.filter(x=>saved.has(x.id)).length
+const dateScene=()=>{const h=new Date().getHours();return h<6||h>=19?2:h>=17?1:0}
+function tick(){
+ const now=new Date(),tm=now.toTimeString().slice(0,8)
+ all('.time').forEach(el=>el.textContent=tm)
+ const k=dateScene(),l=$('#live')
+ if(!l.hidden)l.style.setProperty('--sec',((now.getSeconds()+1)/60*100)+'%')
+ if(!l.hidden&&(l.dataset.time!==String(k)||tm==='00:00:00')){
+  l.style.backgroundImage='url('+backgrounds[k]+')';l.dataset.time=k
+  $('#today').textContent=now.toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'short'})
+  if(chosen===3&&$('.poster'))paint(3)
+ }
+}
+function applyTheme(){
+ const dark=theme==='dark'||(theme==='auto'&&night.matches)
+ document.body.classList.toggle('dark',dark)
+ all('[data-theme]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.theme===theme))
+ $('[data-night]').innerHTML=glyph(dark?'sun':'moon')
+ const art=$('.illustration')
+ if(art){
+  const src=dark?'midnight.webp':'journal.webp'
+  if(art.getAttribute('src')!==src){
+   art.classList.add('switching')
+   art.onload=art.onerror=()=>art.classList.remove('switching')
+   art.src=src
+  }
+ }
+}
+function showNote(msg){
+ clearTimeout(toastTimer);const o=$('#toast')
+ o.textContent=msg;o.classList.add('visible')
+ toastTimer=setTimeout(()=>o.classList.remove('visible'),1750)
+}
+function setDrawer(open){
+ document.body.classList.toggle('drawer',open)
+ $('#openNav').setAttribute('aria-expanded',open)
+ $('#shade').hidden=!open;$('#body').inert=open;$('.mobile').inert=open
+ $('#rail').inert=mobile.matches&&!open
+ if(open)$('#collapse').focus()
+}
+function railSize(){
+ setDrawer(false)
+ const slim=!mobile.matches && read('blinkRail','')==='slim'
+ document.body.classList.toggle('slim',slim)
+ const b=$('#collapse')
+ b.innerHTML=glyph(mobile.matches?'close':'panel')
+ b.title=mobile.matches?'关闭导航':slim?'展开侧栏':'收起侧栏';b.setAttribute('aria-label',b.title)
+}
+function init(){
+ all('[data-glyph]').forEach(b=>b.innerHTML=glyph(b.dataset.glyph))
+ $('#mainNav').innerHTML=Object.entries(navs).map(([k,n])=>`<a href="#${k}" title="${n}" aria-label="${n}">${glyph(k)}<span>${n}</span>${k==='stars'?'<small id="nStars"></small>':''}</a>`).join('')
+ $('#sources').innerHTML=sources.map(s=>`<a href="#source/${encodeURIComponent(s)}" title="${esc(s)}" aria-label="${esc(s)}">${platform(s)}<small>${shares.filter(x=>x.platform===s).length}</small></a>`).join('')
+ $('.group-label').hidden=!sources.length
+ $('#live').hidden=!works.some(x=>x.id==='clock')
+ $('#shade').onclick=()=>setDrawer(false)
+ $('#openNav').onclick=()=>setDrawer(true)
+ $('#collapse').onclick=()=>{if(!mobile.matches)write('blinkRail',document.body.classList.contains('slim')?'wide':'slim');railSize();if(mobile.matches)$('#openNav').focus()}
+ mobile.onchange=railSize;night.onchange=applyTheme
+ railSize();applyTheme();tick();setInterval(tick,1000)
+}
+const hero=()=>`<section class="banner">
+  <div><h1>灵感<span>收集簿<svg viewBox="0 0 150 14" aria-hidden="true"><path d="M3 10 Q55 0 146 6 Q68 5 29 13" /></svg></span></h1>
+  <p>在网上闲逛，把值得再看一眼的东西留在这里。</p></div>
+  <img class="illustration" alt="" fetchpriority="high" src="${document.body.classList.contains('dark')?'midnight':'journal'}.webp">
+</section>`
+const byline=x=>`<div class="byline"><i title="${esc(x.platform)}" aria-label="${esc(x.platform)}">${Object.hasOwn(logos,x.platform)?logos[x.platform]:logos['网页']}</i><span>${esc(x.author||x.platform)}</span><em>·</em><time>${fmt(x)}</time></div>`
+function card(x){
+ const play=x.video||x.platform==='哔哩哔哩'
+ return `<article class="card" data-key="${esc(x.id)}">
+  <a class="media" tabindex="-1" aria-hidden="true" href="${ref(x)}">${cover(x)}${play?'<span class="play">'+icon('<path d="M8 5v14l11-7Z" fill="currentColor"/>')+'</span>':''}</a>
+  <div class="copy">
+   <div class="top">${byline(x)}${star(x)}</div>
+   <h2><a href="${ref(x)}">${esc(x.title)}</a></h2>
+   ${x.summary&&x.summary!==x.title?' <p>'+esc(x.summary)+'</p>':''}
+   ${x.tag&&x.tag!=='分享'?'<span class="topic"># '+esc(x.tag)+'</span>':''}
+  </div>
+ </article>`
+}
+const groupTitle=()=>route==='stars'?'我的收藏':filter||'全部分享'
+function feed(){
+ const empty=route==='stars'?'收藏过的分享会出现在这里，保存在当前浏览器。':'这里还没有分享。'
+ return `${route==='home'?hero():''}<section class="feed">
+ <div class="bar">
+ <h2>${esc(groupTitle())}<span id="count" aria-live="polite"></span></h2>
+ <div class="sorter">
+ <button id="sort" aria-expanded="false" aria-controls="order">${glyph('sort')}<span></span>${glyph('down')}</button>
+ <div id="order" hidden><button data-order="new">最新发布${glyph('check')}</button><button data-order="old">最早发布${glyph('check')}</button></div></div>
+ <div class="switch"><button data-layout="grid" aria-label="卡片视图" title="卡片视图">${tiles}</button><button data-layout="list" aria-label="列表视图" title="列表视图">${lines}</button></div></div>
+ <section id="cards"></section><div class="empty" hidden>${flag}<p>${empty}</p><a href="#home">浏览全部分享</a></div>
+ <button id="more" hidden>加载更多</button></section>`
+}
+function populate(animate=false){
+ const a=shares.filter(x=>route==='stars'?saved.has(x.id):!filter||x.platform===filter)
+ if(order==='old')a.reverse()
+ const cards=$('#cards')
+ $('#count').textContent=a.length
+ const old=new Map(animate?all('.card').map(c=>[c.dataset.key,c.getBoundingClientRect()]):[])
+ cards.className='cards '+layout
+ cards.innerHTML=a.slice(0,limit).map(card).join('')
+ $('.empty').hidden=a.length>0;$('#more').hidden=a.length<=limit
+ $('#sort span').textContent=order==='old'?'最早发布':'最新发布'
+ all('[data-order]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.order===order))
+ all('[data-layout]').forEach(b=>b.setAttribute('aria-pressed',layout===b.dataset.layout))
+ if(animate&&!reduced.matches)all('.card').forEach(c=>{
+  const prev=old.get(c.dataset.key),next=c.getBoundingClientRect()
+  if(prev)c.animate([{transform:`translate(${prev.left-next.left}px,${prev.top-next.top}px)`,opacity:.35},{transform:'none',opacity:1}],{duration:300,easing:'cubic-bezier(.2,.8,.25,1)'})
+ })
+}
+const collection=(name,items)=>`<section class="collection"><h1>${name}<sup>${items.length}</sup></h1>${items.map(x=>`<a class="entry" href="${ref(x)}">${thumb(x)}<div>${stamp(x)}<h2>${esc(x.title)}</h2><p>${esc(x.summary)}</p></div>${glyph('arrow')}</a>`).join('')||'<p>还没有发布内容。</p>'}</section>`
 function detail(x){
 if(!x)return '<h1>没有找到这一页</h1><a class="back" href="#home">返回首页</a>'
 let w=x.type==='work',clock=x.id==='clock',tool=clock||x.id==='palette',s=x.type==='share'
@@ -76,42 +188,118 @@ if(!tool&&!s&&(x.blocks||!w)){
 }
 let art=tool?`<div class="poster">${clock?'<div class="time"></div>':''}</div>${modes(false,clock)}${clock?'':'<div id="colors" class="swatches"></div><output id="notice"></output>'}`:thumb(x)
 if(!s&&x.gallery)art+='<div class="full">'+x.gallery.filter(valid).map(u=>'<img alt="附图" src="'+u+'">').join('')+'</div>';if(s)art='<div class="full">'+(x.video&&/^[\w-]+\.mp4$/.test(x.video)?`<video src="${x.video}" muted poster="${valid(x.cover)?x.cover:''}" controls loop playsinline preload="none"></video>`:cover(x))+(x.gallery||[]).filter(valid).map(u=>`<img src="${u}" alt="帖子附图" loading="lazy">`).join('')+'</div>'
-return `<a class="back" href="#${s?'home':w?'works':'posts'}">返回${s?'分享':w?'作品':'文章'}列表</a>${s?'<div class="top">'+byline(x)+star(x)+'</div>':''}<h1>${esc(x.title)}</h1>${stamp(x)}${art}${x.blocks?'<div class="bm-article">'+BlinkStory.render(x.blocks)+'</div>':prose(x)}${safe(x.link)?'<a class="action" target="_blank" rel="noopener noreferrer" href="'+esc(x.link)+'">'+(s?'在 '+esc(x.platform)+' 查看原文':'访问作品')+'</a>':''}<button id="progress" title="回到顶部" aria-label="回到顶部"><span></span></button>`}
+return `<a class="back" href="${s?returnTo:w?'#works':'#posts'}">返回${s?'分享':w?'作品':'文章'}列表</a>${s?'<div class="top">'+byline(x)+star(x)+'</div>':''}<h1>${esc(x.title)}</h1>${stamp(x)}${art}${x.blocks?'<div class="bm-article">'+BlinkStory.render(x.blocks)+'</div>':prose(x)}${safe(x.link)?'<a class="action" target="_blank" rel="noopener noreferrer" href="'+esc(x.link)+'">'+(s?'在 '+esc(x.platform)+' 查看原文':'访问作品')+'</a>':''}<button id="progress" title="回到顶部" aria-label="回到顶部"><span></span></button>`}
 function progress(){let b=$('#progress');if(!b)return;let d=document.documentElement.scrollHeight-innerHeight,n=Math.min(100,Math.max(0,Math.round(scrollY/Math.max(d,1)*100)));b.hidden=d<60;b.style.setProperty('--angle',n*3.6+'deg');b.firstChild.textContent=n+'%'}
 window.addEventListener('scroll',progress,{passive:true});window.addEventListener('resize',progress);document.addEventListener('load',progress,true)
-function render(){
-let [route,id]=(location.hash.slice(1)||'home').split('/'),x=blog.find(v=>v.id===id)
-let section=route==='item'?(x?.type==='share'?'home':x?.type==='work'?'works':'posts'):route
-document.querySelectorAll('nav a').forEach(a=>{a.classList.toggle('active',a.hash==='#'+section);if(a.classList.contains('active'))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')})
-let html=''
-chosen=id==='clock'?3:0
-if(route==='home')html=home()
-else{
-if(route==='posts')html=title(route)+'<div class="list">'+(posts.map(row).join('')||'还没有文章。')+'</div>'
-else if(route==='works')html=title(route)+'<div class="grid">'+(works.map(project).join('')||'还没有作品。')+'</div>'
-else if(route==='about')html='<div class="about"><img src="cat.svg" alt=""><h1>你好，我是 Blinkman。</h1><p>这本收集簿里夹着有趣的帖子、文章和视频。每张卡片都标着出处，点进去可以读到摘记，也可以顺着链接回到原作者那里。</p><p>书签保存在你正在使用的浏览器里。</p><a class="action" href="#posts">读文章</a><a class="action" href="#works">看作品</a></div>'
-else html=detail(x)
-html='<section class="wrap inner">'+html+'</section>'}
-page.innerHTML=html;document.title=(x?.title||$('nav .active')?.textContent||'灵感收集簿')+' · Blinkman'
-if(route==='home')populate();paint(chosen);tick();window.scrollTo(0,0);progress()}
-page.onclick=async e=>{const b=e.target.closest('button');if(!b)return
-const d=b.dataset
-if(d.filter||d.layout||b.id==='more'){if(d.filter){filter=d.filter;limit=12}if(d.layout){layout=d.layout;try{localStorage.blinkLayout=layout}catch{}}if(b.id==='more')limit+=12;populate()}
-if(d.star){let k=d.star;if(saved.has(k))saved.delete(k);else saved.add(k)
-try{localStorage.blinkStars=JSON.stringify([...saved])}catch{}
-b.setAttribute('aria-pressed',saved.has(k));b.classList.toggle('just-saved',saved.has(k));b.title=saved.has(k)?'取消收藏':'收藏到此设备'
-if(filter==='收藏'&&$('#cards'))populate()}
-if(b.id==='progress')window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})
-if(d.scene)paint(chosen=Number(d.scene))
-if(d.copy){try{await navigator.clipboard.writeText(d.copy);$('#notice').textContent='已复制 '+d.copy}catch{$('#notice').textContent='请手动复制 '+d.copy}}}
-function themeIcon(){
-const art=$('.banner>img')
-if(art)art.setAttribute('src',runner())
-$('#theme svg').innerHTML=symbols[document.body.classList.contains('dark')?0:2]}
-$('#theme').onclick=()=>{let dark=document.body.classList.toggle('dark');themeIcon();try{localStorage.blinkTheme=dark?'dark':'light'}catch{}}
-function search(){const q=$('#term').value.toLowerCase().trim();$('#results').innerHTML=blog.filter(x=>[x.title,x.author,x.platform,x.tag,x.summary,x.body].join(' ').toLowerCase().includes(q)).map(x=>`<a href="#item/${esc(x.id)}">${tag(x)}${esc(x.title)}</a>`).join('')||'<p>没有匹配的内容，换个关键词试试。</p>'}
-$('#term').oninput=search;$('#find').onclick=()=>{$('#term').value='';search();$('#search').showModal();$('#term').focus()}
-$('#close').onclick=()=>$('#search').close();$('#search').onclick=e=>{if(e.target.closest('a')||e.target===$('#search'))$('#search').close()}
-window.onhashchange=render;themeIcon();render()
 
+let returnTo='#home',position=0,restore=false
+function render(){
+ let key,id
+ try{[key,id]=location.hash.slice(1).split('/').map(decodeURIComponent)}catch{}
+ if(key==='page')key='home'
+ if(['home','source','stars'].includes(route)&&key==='item'){
+  position=scrollY
+  returnTo=route==='source'?'#source/'+encodeURIComponent(filter):'#'+route
+ }
+ if(!restore&&key!=='item')limit=12
+ if(key!=='item'&&document.body.classList.contains('drawer'))setDrawer(false)
+ route=key==='source'&&sources.includes(id)?'source':Object.hasOwn(navs,key)||key==='item'?key:'home'
+ filter=route==='source'?id:''
+ item=route==='item'?blog.find(x=>x.id===id):null
+ const section=item?(item.type==='post'?'posts':item.type==='work'?'works':returnTo==='#stars'?'stars':'home'):route
+ const src=item?.type==='share'?returnTo:route==='source'?'#source/'+encodeURIComponent(filter):'#'+section
+ all('#rail nav a').forEach(a=>{
+  if(a.hash===src)a.setAttribute('aria-current','page')
+  else a.removeAttribute('aria-current')
+ })
+ $('#nStars').textContent=countSaved()||''
+ const isFeed=['home','source','stars'].includes(route)
+ chosen=item?.id==='clock'?3:0
+ page.innerHTML=isFeed?feed():route==='posts'?collection('文章',posts):route==='works'?collection('作品',works):route==='about'?
+ `<article class="about"><img src="cat.svg" alt=""><h1>你好，我是 Blinkman。</h1><p>我喜欢在网上闲逛，把值得再看一眼的东西收进这里。点开分享，可以读到我的摘记，也可以沿着原文链接找到作者。</p><p>有时我也写文章，做一些小作品。侧栏里的海岸时钟就来自这里，它会跟着你当地的时间，从白天走到夜里。</p><a class="action" href="#posts">读文章 ${glyph('arrow')}</a> <a class="action" href="#works">看作品 ${glyph('arrow')}</a></article>`:
+ `<section class="inner">${detail(item)}</section>`
+ if(isFeed)populate()
+ document.title=(item?.title||filter||navs[route]||'灵感收集簿')+' · Blinkman'
+ paint(chosen);tick()
+ if(!reduced.matches)page.firstElementChild?.animate([{opacity:.62,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:220,easing:'cubic-bezier(.2,.75,.3,1)'})
+ const back=$('.back')
+ if(back){
+  if(item?.type==='share'&&returnTo==='#stars')back.textContent='返回我的收藏'
+  if(item?.type==='share'&&returnTo.startsWith('#source/'))back.textContent='返回'+decodeURIComponent(returnTo.slice(8))
+  back.insertAdjacentHTML('afterbegin',glyph('back'))
+ }
+ if(item?.type==='share'){
+  const link=$('.inner .action')
+  if(link)link.insertAdjacentHTML('beforeend',glyph('arrow'))
+ }
+ window.scrollTo(0,restore&&isFeed?position:0);restore=false;progress()
+}
+function sortOpen(on){
+ if(!$('#sort'))return
+ $('#sort').setAttribute('aria-expanded',on)
+ $('#order').hidden=!on
+}
+function bookmark(b){
+ const k=b.dataset.star,on=!saved.has(k)
+ if(on)saved.add(k);else saved.delete(k)
+ if(on&&!reduced.matches){
+  for(let i=0;i<7;i++){
+   const spark=document.createElement('i'),angle=2*Math.PI*i/7
+   spark.className='spark';spark.setAttribute('aria-hidden','true');b.append(spark)
+   const fly=spark.animate([{opacity:0,transform:'scale(.35)'},{opacity:1,offset:.35},{opacity:0,transform:'translate('+23*Math.cos(angle)+'px,'+23*Math.sin(angle)+'px) scale(.6)'}],{duration:450,easing:'ease-out'})
+   fly.onfinish=()=>spark.remove()
+  }
+ }
+ const ok=write('blinkStars',JSON.stringify([...saved]))
+ b.setAttribute('aria-pressed',on);b.title=on?'取消收藏':'收藏到此设备'
+ b.classList.toggle('just-saved',on)
+ $('#nStars').textContent=countSaved()||''
+ if(route==='stars')populate(true)
+ showNote(!ok?'仅在本次浏览中保留':on?'已收藏到此设备':'已取消收藏')
+}
+function search(){
+ const q=$('#term').value.toLowerCase().trim()
+ const results=blog.filter(x=>[x.title,x.author,x.platform,x.tag,x.summary,x.body,...(x.blocks||[]).map(b=>b.title||b.runs?.map(r=>r.t).join(''))].join(' ').toLowerCase().includes(q))
+ $('#results').innerHTML=results.map(x=>`<a href="${ref(x)}">${x.type==='share'?cover(x):thumb(x)}<span><small>${esc(x.platform||(x.type==='post'?'文章':'作品'))} · ${fmt(x)}</small>${esc(x.title)}</span>${glyph('arrow')}</a>`).join('')||'<p>没有匹配的内容，换个关键词试试。</p>'
+}
+function openSearch(){
+ setDrawer(false);$('#term').value='';search();$('#search').showModal();$('#term').focus()
+}
+$('#term').oninput=search
+$('#term').onkeydown=e=>{
+ const first=$('#results a')
+ if(first&&['Enter','ArrowDown'].includes(e.key)){e.preventDefault();if(e.key==='Enter')first.click();else first.focus()}
+}
+$('#search').onclick=e=>{if(e.target.closest('a')||e.target===$('#search'))$('#search').close()}
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){sortOpen(false);if(document.body.classList.contains('drawer')){setDrawer(false);$('#openNav').focus()}}
+ if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!$('#search').open&&!(e.target.matches('input,textarea')||e.target.isContentEditable)){e.preventDefault();openSearch()}
+})
+document.addEventListener('click',async e=>{
+ if(!e.target.closest('.sorter'))sortOpen(false)
+ const link=e.target.closest('a')
+ if(link?.classList.contains('skip')){e.preventDefault();page.focus();return}
+ if(link?.hash){
+  if(link.closest('#rail')){setDrawer(false);if(mobile.matches)$('#openNav').focus({preventScroll:true})}
+  if(link.hash===location.hash&&!link.classList.contains('skip'))window.scrollTo(0,0)
+ }
+ const b=e.target.closest('button')
+ if(!b)return
+ const d=b.dataset
+ if(d.find!==undefined)openSearch()
+ if(d.theme||d.night!==undefined){
+  theme=d.theme||(document.body.classList.contains('dark')?'light':'dark');write('blinkTheme',theme);applyTheme()
+ }
+ if(b.id==='sort')sortOpen($('#order').hidden)
+ if(d.order){order=d.order;write('blinkOrder',order);populate(true);sortOpen(false);$('#sort').focus()}
+ if(d.layout&&d.layout!==layout){layout=d.layout;write('blinkLayout',layout);populate(true)}
+ if(b.id==='more'){limit+=12;populate()}
+ if(d.star)bookmark(b)
+ if(b.id==='progress'||d.top!==undefined)window.scrollTo({top:0,behavior:reduced.matches?'instant':'smooth'})
+ if(d.scene)paint(chosen=Number(d.scene))
+ if(d.copy){try{await navigator.clipboard.writeText(d.copy);$('#notice').textContent='已复制 '+d.copy}catch{$('#notice').textContent='请手动复制 '+d.copy}}
+})
+if('scrollRestoration' in history)history.scrollRestoration='manual'
+window.onhashchange=()=>{restore=route==='item'&&((location.hash||'#home')===returnTo);render()}
+init();render()
 
