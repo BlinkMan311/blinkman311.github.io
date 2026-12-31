@@ -43,10 +43,29 @@ Deno.test('Bilibili fallback and X oEmbed use native media',async()=>{
  assert.equal(b.sourceCovers[0],'https://i0.hdslb.com/cover.jpg')
  assert.equal(b.blocks[0].url,bidi)
  const x='https://x.com/user/status/123456789'
- const t=await identify(x,u=>Promise.resolve(snap(u,JSON.stringify({html:'<blockquote><p>Post! <a href="https://t.co/clip">pic.twitter.com/clip</a></p></blockquote>',author_name:'Author'}))))
+ let endpoint=''
+ const t=await identify(x,async u=>{
+  endpoint=u
+  return snap(u,JSON.stringify({html:'<blockquote><p>Post! <a href="https://t.co/clip">pic.twitter.com/clip</a></p></blockquote>',author_name:'Author'}))
+ })
+ assert.equal(new URL(endpoint).origin,'https://publish.x.com')
+ assert.equal(new URL(endpoint).searchParams.get('url'),'https://twitter.com/user/status/123456789')
  assert.equal(t.title,'Post!')
  assert.equal(t.blocks[1].url,x)
  assert.equal(t.author,'Author')
+})
+Deno.test('Bilibili preview uses the public page, playback retains the selected part',async()=>{
+ const requested='https://m.bilibili.com/video/BV1234567890?p=2'
+ const reads:string[]=[]
+ const b=await identify(requested,async u=>{
+  reads.push(u)
+  return snap(u,'<meta property="og:title" content="Video"><meta property="og:image" content="https://i0.hdslb.com/cover.jpg"><meta name="description" content="Intro">')
+ })
+ assert.deepEqual(reads,[bidi])
+ assert.equal(b.state,'ready')
+ assert.equal(b.blocks[0].url,requested)
+ assert.equal(b.link,requested)
+ assert.equal(b.sourceCovers[0],'https://i0.hdslb.com/cover.jpg')
 })
 Deno.test('metadata alone stays partial, login and paid pages never become articles',()=>{
  assert.equal(parseArticle('<title>News</title><meta name="description" content="Teaser">',wx).state,'partial')
@@ -63,6 +82,29 @@ Deno.test('local URLs, credentials and redirects are not followed',async()=>{
   await assert.rejects(readPage(wx,new AbortController().signal))
   assert.equal(visits,1)
  }finally{globalThis.fetch=orig}
+})
+Deno.test('unlisted hosts reject mixed public and private DNS responses',async()=>{
+ const original=Deno.resolveDns
+ try{
+  Deno.resolveDns=(async()=>['93.184.216.34','192.168.0.1']) as unknown as typeof Deno.resolveDns
+  await assert.rejects(readPage('https://example.org/',new AbortController().signal),{reason:'address'})
+ }finally{Deno.resolveDns=original}
+})
+Deno.test('owner sees useful failure categories without raw provider responses',async()=>{
+ const original=globalThis.fetch
+ try{
+  const read=(u:string)=>readPage(u,new AbortController().signal)
+  globalThis.fetch=async()=>new Response('private error details',{status:403})
+  await assert.rejects(identify(wx,read),{reason:'access'})
+  const player=await identify(bidi,read)
+  assert.equal(player.state,'partial')
+  assert.equal(player.reason,'access')
+  assert.ok(!JSON.stringify(player).includes('private error details'))
+  globalThis.fetch=async()=>new Response('data',{headers:{'Content-Type':'application/zip'}})
+  await assert.rejects(identify(wx,read),{reason:'format'})
+  globalThis.fetch=async()=>{throw Error('private host details')}
+  await assert.rejects(identify(wx,read),{reason:'connection'})
+ }finally{globalThis.fetch=original}
 })
 Deno.test('owner required and user credentials never go to external sites',async()=>{
  const api='https://project.example.org'

@@ -15,7 +15,7 @@ const fixedHosts=new Set((
  'mp.weixin.qq.com channels.weixin.qq.com v.qq.com news.qq.com b23.tv bili2233.cn api.bilibili.com t.bilibili.com space.bilibili.com '+
  'xhslink.com xiaohongshu.com v.douyin.com v.kuaishou.com zhuanlan.zhihu.com zhihu.link weibo.cn m.weibo.cn '+
  'baijiahao.baidu.com news.163.com m.163.com blog.csdn.net juejin.cn article.bilibili.com '+
- 'youtu.be publish.twitter.com mobile.twitter.com mobile.x.com player.vimeo.com '+
+ 'youtu.be publish.twitter.com publish.x.com mobile.twitter.com mobile.x.com player.vimeo.com '+
  'instagr.am fb.watch fb.com redd.it old.reddit.com vm.tiktok.com vt.tiktok.com lnkd.in bsky.app pin.it t.me telegram.me '+
  'developer.mozilla.org docs.github.com www.nasa.gov science.nasa.gov arxiv.org en.wikipedia.org zh.wikipedia.org'
  ).split(' '))
@@ -27,6 +27,10 @@ const tracking=/^(?:utm_.*|fbclid|gclid|igsh|share_id|share_token|xsec_source|xs
 const gate=/^(?:just a moment|access denied|登录|请登录|请先登录|人机验证|微信公众平台安全验证|环境异常|安全验证|验证中心|访问异常|哔哩哔哩出错|error\b|sign in|log in|captcha|security verification|enable javascript|☹)/i
 const short=(s:string,n=100)=>Array.from((s||'').trim()).slice(0,n).join('')
 const field=(x:any,k='name'):string=>typeof x==='string'?x.trim():Array.isArray(x)?field(x[0],k):typeof x?.[k]==='string'?x[k].trim():''
+type Cause='dns'|'address'|'connection'|'response'|'access'|'format'|'length'|'timeout'|'content'
+class ReadFailure extends Error {
+ constructor(readonly reason:Cause){super(reason)}
+}
 export function url(raw:unknown,base?:string):string{
  if(typeof raw!=='string'||!raw.trim()||raw.length>4096||/[\x00-\x20<>"'\\]/.test(raw))return ''
  try{
@@ -71,8 +75,21 @@ function video(u:string){
 // For other public HTTPS hosts, resolve once and pin the checked address to the
 // connection, keeping the original hostname for TLS. Fail closed if unsupported.
 async function pinned(u:URL,signal:AbortSignal){
- const ips=await Deno.resolveDns(u.hostname,'A',{signal})
- if(!ips.length||ips.some(ip=>ipaddr.parse(ip).range()!=='unicast'))throw Error()
+ let ips:string[]
+ try{ips=await Deno.resolveDns(u.hostname,'A',{signal})}
+ catch{
+  // Some hosted workers expose only the system resolver. Both paths still
+  // reject all non-public results and connect to the checked numeric IP.
+  signal.throwIfAborted()
+  try{
+   const {lookup}=await import('node:dns/promises')
+   const rows=await lookup(u.hostname,{all:true,family:4})
+   ips=rows.map(r=>r.address)
+  }catch{throw new ReadFailure('dns')}
+ }
+ signal.throwIfAborted()
+ if(!ips.length)throw new ReadFailure('dns')
+ if(ips.some(ip=>ipaddr.parse(ip).range()!=='unicast'))throw new ReadFailure('address')
  return await new Promise<Response>((resolve,reject)=>{
   const req=request({hostname:ips[0],port:443,method:'GET',path:u.pathname+u.search,
    servername:u.hostname,agent:false,signal,headers:{...agent,Host:u.hostname,'Accept-Encoding':'identity'}},res=>{
@@ -82,15 +99,15 @@ async function pinned(u:URL,signal:AbortSignal){
     const type=headers.get('content-type')||''
     if(status!==200||!/html|application\/json/i.test(type)||res.headers['content-encoding']&&res.headers['content-encoding']!=='identity'){
      res.destroy()
-     if(status===200&&type.match(/html|application\/json/i))return reject(Error())
+     if(status===200&&type.match(/html|application\/json/i))return reject(new ReadFailure('format'))
      return resolve(new Response(null,{status,headers}))
     }
     let size=0
     const chunks:Uint8Array[]=[]
-    res.on('data',c=>{size+=c.length;if(size>LIMIT){res.destroy();reject(Error())}else chunks.push(c)})
+    res.on('data',c=>{size+=c.length;if(size>LIMIT){res.destroy();reject(new ReadFailure('length'))}else chunks.push(c)})
     res.on('error',reject)
     res.on('end',()=>{
-     if(!res.complete||size>LIMIT)return reject(Error())
+     if(!res.complete||size>LIMIT)return reject(new ReadFailure('response'))
      const raw=new Uint8Array(size)
      let pos=0
      for(const chunk of chunks){raw.set(chunk,pos);pos+=chunk.length}
@@ -110,18 +127,26 @@ export async function readPage(source:string,signal:AbortSignal):Promise<Page>{
   const u=new URL(target)
   u.protocol='https:'
   if(media(u.href))return {link:u.href,kind:media(u.href),html:''}
-  const res=fixedHosts.has(u.hostname)?
-   await fetch(u.href,{headers:agent,credentials:'omit',redirect:'manual',referrerPolicy:'no-referrer',signal}):
-   await pinned(u,signal)
+  let res:Response
+  try{
+   res=fixedHosts.has(u.hostname)?
+    await fetch(u.href,{headers:agent,credentials:'omit',redirect:'manual',referrerPolicy:'no-referrer',signal}):
+    await pinned(u,signal)
+  }catch(e){
+   if(signal.aborted)throw new ReadFailure('timeout')
+   throw e instanceof ReadFailure?e:new ReadFailure('connection')
+  }
   try{
    if([301,302,303,307,308].includes(res.status)){
     target=url(res.headers.get('location'),u.href)
     continue
    }
    const type=res.headers.get('content-type')||''
-   if(res.status!==200)throw Error()
+   if([401,403,412,429,451].includes(res.status))throw new ReadFailure('access')
+   if(res.status!==200)throw new ReadFailure('response')
    if(/^(image|audio|video)\//.test(type))return {link:u.href,kind:type.split('/')[0],html:''}
-   if(!res.body||Number(res.headers.get('content-length'))>LIMIT||!/html|application\/json/i.test(type))throw Error()
+   if(!res.body||!/html|application\/json/i.test(type))throw new ReadFailure('format')
+   if(Number(res.headers.get('content-length'))>LIMIT)throw new ReadFailure('length')
    const reader=res.body.getReader()
    let html='',size=0
    const dec=new TextDecoder(type.match(/charset=["']?([\w-]+)/i)?.[1]||'utf-8')
@@ -129,7 +154,7 @@ export async function readPage(source:string,signal:AbortSignal):Promise<Page>{
     while(true){
      const {value,done}=await reader.read()
      if(done)break
-     if((size+=value.length)>LIMIT)throw Error()
+     if((size+=value.length)>LIMIT)throw new ReadFailure('length')
      html+=dec.decode(value,{stream:true})
     }
    }finally{reader.releaseLock()}
@@ -224,7 +249,7 @@ function structured(doc:any){
 }
 function result(source:string,link:string,title:string,author:string,blocks:Block[],covers:string[]=[],summary='',platform=''){
  const text=plain(blocks)
- if(gate.test(title)||gate.test(text)&&text.length<400||/登录(后|即可)(阅读|查看)|付费(后|即可)(阅读|查看)|订阅后阅读|sign in to (read|continue)|subscribe to (read|continue)/i.test(text))throw Error()
+ if(gate.test(title)||gate.test(text)&&text.length<400||/登录(后|即可)(阅读|查看)|付费(后|即可)(阅读|查看)|订阅后阅读|sign in to (read|continue)|subscribe to (read|continue)/i.test(text))throw new ReadFailure('access')
  const data={source,link,title:short(title||text.split('\n')[0]),author:short(author||new URL(link).hostname),
   blocks,platform,sourceCovers:[...new Set(covers.filter(Boolean))].slice(0,4),summary:short(summary||text,150),
   state:(text||media(link))&&title?'ready':'partial',reason:''}
@@ -237,7 +262,7 @@ export function parseArticle(html:string,link:string,source=link){
  const doc=new DOMParser().parseFromString(html,'text/html')
  const info=structured(doc)
  const q=(sel:string)=>doc.querySelector(sel)
- if(q('#js_pay_preview,#js_pay_content,.paywall,[data-paywall="true"]')||info.isAccessibleForFree===false)throw Error()
+ if(q('#js_pay_preview,#js_pay_content,.paywall,[data-paywall="true"]')||info.isAccessibleForFree===false)throw new ReadFailure('access')
  const text=(node:any):string=>node?.textContent?.trim()||''
  const metas=new Map<string,string[]>()
  for(const m of doc.querySelectorAll('meta[content],link[itemprop][href]')){
@@ -284,7 +309,7 @@ async function xPost(source:string,link:string,reader:Reader){
  const match=new URL(link).pathname.match(/^\/([a-zA-Z0-9_]{1,30})\/status(?:es)?\/(\d{5,25})(?:\/|$)/)
  if(!match)throw Error()
  const original='https://twitter.com/'+match[1]+'/status/'+match[2]
- const query='https://publish.twitter.com/oembed?url='+encodeURIComponent(original)+'&hide_thread=true&omit_script=true'
+ const query='https://publish.x.com/oembed?url='+encodeURIComponent(original)+'&hide_thread=true&omit_script=true'
  const widget:Block={kind:'video',url:link,title:''}
  try{
   const item=JSON.parse((await reader(query)).html)
@@ -332,8 +357,12 @@ export async function identify(raw:string,reader:Reader){
  const isX=(u:string)=>/^(?:(?:www|mobile|m)\.)?(?:x|twitter)\.com$/.test(new URL(u).hostname)
  if(isX(link))return xPost(source,link,reader)
  try{
-  const page=await reader(source)
-  link=clean(page.link)
+  // Playback position and part belong in the post, not the metadata request.
+  const requested=video(source)
+  const bili=requested?.kind==='哔哩哔哩'
+  const page=await reader(bili?'https://www.bilibili.com/video/'+requested.id+'/':source)
+  if(bili&&video(page.link)?.id!==requested.id)throw Error()
+  link=bili?source:clean(page.link)
   if(isX(link))return xPost(source,link,reader)
   if(page.kind){
    const label=short(decodeURIComponent(new URL(link).pathname.split('/').pop()||''))||'分享'
@@ -342,13 +371,20 @@ export async function identify(raw:string,reader:Reader){
   const data=parseArticle(page.html,link,source)
   if(video(link)&&(!data.title||!data.sourceCovers.length||data.state==='partial')){
    const fallback=await videoInfo(source,link,reader)
-   if(!data.title||data.state==='partial'&&fallback.state==='ready')return fallback
+   if(!data.title||data.state==='partial'&&fallback.state==='ready'){
+    if(!fallback.sourceCovers.length)fallback.sourceCovers=data.sourceCovers
+    return fallback
+   }
    if(!data.sourceCovers.length)data.sourceCovers=fallback.sourceCovers
   }
   return data
- }catch{
-  if(video(link))return videoInfo(source,link,reader)
-  throw Error()
+ }catch(e){
+  if(video(link)){
+   const info=await videoInfo(source,link,reader)
+   if(info.state==='partial'&&e instanceof ReadFailure)info.reason=e.reason
+   return info
+  }
+  throw e
  }
 }
 
@@ -378,7 +414,10 @@ export async function handle(req:Request){
   if(typeof raw!=='string'||!url(raw))return reply({error:'link'},400)
   const signal=AbortSignal.timeout(19500)
   return reply(await identify(raw,p=>readPage(p,signal)))
- }catch{return reply({state:'unavailable'})}
+ }catch(e){
+  const reason=e instanceof ReadFailure?e.reason:'content'
+  return reply({state:'unavailable',reason})
+ }
 }
 // The dashboard uses the same entry point as the local integration tests.
 Deno.serve(handle)

@@ -2,7 +2,7 @@
 import base64, io, gzip, json, os, re, shutil, sys, time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 import hashlib
 import extract
 
@@ -129,10 +129,25 @@ def check_source(source,link):
     if platform(source)!='网页' and platform(link)!=platform(source):
         raise ValueError('来源跳到了其他平台，请核对最终公开链接。')
 
+def share_identity(link):
+    """Match aliases only for duplicate detection. Preserve the published URL."""
+    u=urlsplit(link)
+    provider=extract.provider(link)
+    if provider=='X':
+        match=re.search(r'/status(?:es)?/(\d{5,25})(?:/|$)',u.path)
+        if match:return ('X',match[1])
+    if provider=='哔哩哔哩':
+        params=parse_qs(u.query)
+        video=re.search(r'/video/(BV\w{10}|av\d+)(?:/|$)',u.path,re.I)
+        bvid=video[1] if video else params.get('bvid',[''])[0]
+        page=re.match(r'\s*\+?(\d{1,10})',params.get('p',[''])[0])
+        if bvid:return ('bili',bvid,max(1,min(9999,int(page[1]) if page else 1)))
+    return key(link)
+
 def duplicate(root,source,link):
-    urls={key(source),key(link)}
+    urls={share_identity(source),share_identity(link)}
     return next((x for x in catalog(root) if x.get('type')=='share' and x.get('link')
-                 and urls & {key(x['link']),key(x.get('source',x['link']))}),None)
+                 and urls & {share_identity(x['link']),share_identity(x.get('source',x['link']))}),None)
 
 def manage(root,mode,payload):
     doc=unpack(payload)

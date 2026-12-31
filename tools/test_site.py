@@ -225,6 +225,21 @@ class Website(unittest.TestCase):
         mobile.build(self.root)
         self.assertNotIn(short,(self.root/'www'/'content.js').read_text(encoding='utf8'))
 
+    def test_share_aliases_keep_original_and_distinct_parts(self):
+        x='https://x.com/first/status/12345678901'
+        alias='https://twitter.com/other/status/12345678901?s=20'
+        original=self.save(type='share',reviewedShare=True,link=x,author='First')
+        self.assertEqual(mobile.duplicate(self.root,alias,alias)['id'],original['id'])
+        with self.assertRaises(ValueError):self.save(type='share',reviewedShare=True,link=alias)
+        self.assertEqual(mobile.cards(self.root)[0]['link'],x)
+        base='https://www.bilibili.com/video/BV1234567890/'
+        saved=self.save(type='share',reviewedShare=True,link=base,author='Second',title='Video',blocks=[dict(kind='video',url=base)])
+        page='https://m.bilibili.com/video/BV1234567890?p=1&from=share'
+        self.assertEqual(mobile.duplicate(self.root,page,page)['id'],saved['id'])
+        second=base+'?p=2'
+        self.assertIsNone(mobile.duplicate(self.root,second,second))
+        self.assertNotEqual(mobile.share_identity('https://x.com.example.org/first/status/12345678901'),mobile.share_identity(x))
+
     def test_reviewed_long_document(self):
         def pack(raw):return 'gz1:'+base64.b64encode(gzip.compress(raw)).decode()
         entry=dict(reviewedShare=True,type='share',title='Long article',link=LINK,
