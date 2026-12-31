@@ -1,0 +1,28 @@
+{
+  "id": "m1798733449425142458",
+  "type": "post",
+  "edition": "1798733449425142458",
+  "date": "2027-01-01",
+  "title": "新年快乐！！！",
+  "tag": "文章",
+  "summary": "祝家人朋友身体健康万事如意！！",
+  "body": "祝家人朋友身体健康万事如意！！",
+  "blocks": [
+    {
+      "kind": "p",
+      "align": "",
+      "runs": [
+        {
+          "t": "祝家人朋友身体健康万事如意！！"
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "title": "",
+      "url": "https://qwoxddbxdpdrgxojjggq.supabase.co/storage/v1/object/public/blinkman-media/attachments/v2/a7ca93e1-df7f-4d26-819f-74110dc73056.webp"
+    }
+  ],
+  "cover": "https://qwoxddbxdpdrgxojjggq.supabase.co/storage/v1/object/public/blinkman-media/attachments/v2/a7ca93e1-df7f-4d26-819f-74110dc73056.webp",
+  "coverMode": "auto"
+}
