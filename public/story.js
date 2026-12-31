@@ -62,8 +62,22 @@ function mediaKind(raw){
 function firstImage(x){
  return x.blocks?.find(b=>b.kind==='image'&&b.url)?.url||x.gallery?.[0]||''
 }
+function shareCovers(x){
+ const blocks=x.blocks||[]
+ const legacy=!x.coverMode&&!/^(coast|night|dusk)\.png$/.test(x.cover||'')?x.cover:''
+ return [...new Set([...(x.sourceCovers||[]),legacy,
+  ...blocks.filter(b=>b.kind==='video').map(b=>b.poster),
+  ...blocks.filter(b=>b.kind==='image').map(b=>b.url),
+  ...(x.media||[]),...(x.gallery||[])].filter(Boolean))].slice(0,10)
+}
+// Some publishers place an account icon or a very wide divider before the real photo.
+function usableCover(img){
+ const w=img.naturalWidth,h=img.naturalHeight
+ return w>=160&&h>=120&&w<=4*h&&h<=4*w
+}
 function coverFor(x){
  if(x.coverMode==='custom'&&x.cover)return x.cover
+ if(x.type==='share')return shareCovers(x)[0]||''
  if(x.coverMode==='auto'||x.blocks||x.type==='post'&&/^(coast|night|dusk)\.png$/.test(x.cover||'')){
   if(!x.coverMode&&x.cover&&!/^(coast|night|dusk)\.png$/.test(x.cover))return x.cover
   return firstImage(x)
@@ -145,5 +159,5 @@ function page(x,prefix=''){
  const work=x.type==='work'
  return '<article class="bm-article"><h1>'+esc(x.title)+'</h1><div class="bm-author"><img src="'+prefix+'cat.svg" alt="">Blinkman <time>'+esc(x.date.replaceAll('-','.'))+'</time><span>'+esc(x.tag)+'</span></div>'+render(x.blocks?.length?x.blocks:legacy(x.body),prefix)+(url(x.link)?'<div class="bm-origin">'+a(url(x.link),work?'打开作品 ↗':'阅读原文 ↗')+'</div>':'')+'</article>'
 }
-return {names,render,legacy,page,url,pic,esc,player,mediaKind,firstImage,coverFor,wechatPreview}
+return {names,render,legacy,page,url,pic,esc,player,mediaKind,firstImage,coverFor,shareCovers,usableCover,wechatPreview}
 })()

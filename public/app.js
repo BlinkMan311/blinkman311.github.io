@@ -16,7 +16,8 @@ if(x.id==='clock'&&backgrounds.includes(image))return '<div class="thumb" style=
 if(image==='desk')return '<div class="thumb desk">'+desk+'</div>'
 if(image==='palette')return '<div class="thumb"><div class="stripes">'+palettes[0].map(c=>'<i style="background:'+c+'"></i>').join('')+'</div></div>'
 const src=valid(image)?image:BlinkStory.pic(image)
-return src?'<div class="thumb bm-photo"><img loading="lazy" decoding="async" src="'+esc(src)+'" alt="" referrerpolicy="no-referrer"></div>':''}
+const attr=x.type==='share'?' data-share="'+esc(x.id)+'"':''
+return src?'<div class="thumb bm-photo"><img'+attr+' loading="lazy" decoding="async" src="'+esc(src)+'" alt="" referrerpolicy="no-referrer"></div>':''}
 function modes(hero=false,clock=false){return '<div class="modes">'+names.slice(0,clock?4:3).map((n,i)=>`<button data-scene="${i}" title="${n}" aria-label="${n}">${hero?'<svg viewBox="0 0 24 24">'+symbols[i]+'</svg>':n}</button>`).join('')+'</div>'}
 function paint(n){const p=$('.poster');if(!p)return
 let h=new Date().getHours(),k=n===3?(h<6||h>=19?2:h>=17?1:0):n
@@ -43,13 +44,23 @@ const [raw,name,href]=m,url=href||raw;h+=esc(s.slice(last,m.index))+(safe(url)?`
 return h+esc(s.slice(last))}
 const prose=x=>'<div class="prose">'+x.body.trim().split(/\n\s*\n/).map(p=>{const [f,...a]=p.split('\n');return f.startsWith('## ')?'<h2>'+esc(f.slice(3))+'</h2>'+(a.length?'<p>'+links(a.join('\n'))+'</p>':''):'<p>'+links(p)+'</p>'}).join('')+'</div>'
 const cover=x=>thumb(x)
-document.addEventListener('error',event=>{
+function checkCover(event){
  const img=event.target
  if(!img.matches?.('.thumb.bm-photo img'))return
+ const item=img.dataset.share&&shares.find(x=>x.id===img.dataset.share)
+ if(event.type==='load'&&(!item||BlinkStory.usableCover(img)||
+   (item.coverMode==='custom'&&BlinkStory.pic(item.cover)===img.getAttribute('src'))))return
+ if(item){
+  const sources=[...new Set([BlinkStory.coverFor(item),...BlinkStory.shareCovers(item)].map(v=>BlinkStory.pic(v)).filter(Boolean))]
+  const i=sources.indexOf(img.getAttribute('src'))
+  if(i>=0&&sources[i+1]){img.src=sources[i+1];return}
+ }
  const container=img.closest('.card,.entry')
  container?.classList.add('text-only')
  ;(img.closest('.media')||img.closest('.thumb'))?.remove()
-},true)
+}
+document.addEventListener('load',checkCover,true)
+document.addEventListener('error',checkCover,true)
 
 const shapes={
   palette:'<path d="M12 3a9 9 0 1 0 0 18c3 0-1-5 3-5h2c6 0 5-13-5-13Z"/><path stroke-width="3" d="M7 12h.1M10 8h.1M15 8h.1M17 12h.1"/>',
