@@ -26,9 +26,12 @@ window.BlinkUploads=(()=>{
   return res
  }
  async function upload(file,id,report){
+  const kind=await BlinkPrivacy.identify(file,BlinkFiles.typeOf(file))
+  if(['image','video'].includes(kind)&&!BlinkPrivacy.isConverted(file,kind))throw Error('已阻止上传未经处理的照片或视频。')
   if(file.size>50000000)throw Error('单个文件不能超过 50 MB。')
   const suffix=(file.name.match(/\.([a-z0-9]{1,10})$/i)?.[1]||'bin').toLowerCase()
-  const name='attachments/'+id+'.'+suffix
+  if(/^(html?|xhtml|js|mjs|svgz?|exe|dll|msi|bat|cmd|ps1|scr|vbs|jar|heic|heif|mov|mkv|avi|m4v|dng|raw)$/.test(suffix))throw Error('此类型不适合直接公开发布，请转换媒体格式或使用安全的文档。')
+  const name='attachments/v2/'+id+'.'+suffix
   const url=host+'/storage/v1/object/public/'+bucket+'/'+name
   let target=active.get(id),offset=0
   if(target==='done')return url
@@ -39,7 +42,7 @@ window.BlinkUploads=(()=>{
    else offset=Number(current.headers.get('Upload-Offset'))
   }
   if(!target){
-   const contentType=/^(image\/(avif|webp|gif|jpeg|png|heic|heif)|video\/(mp4|webm|quicktime)|audio\/(mpeg|mp4|wav|ogg|aac|flac)|application\/pdf)$/.test(file.type)?file.type:'application/octet-stream'
+   const contentType=/^(image\/(avif|webp|gif|jpeg|png)|video\/(mp4|webm)|audio\/(mpeg|mp4|wav|ogg|aac|flac)|application\/pdf)$/.test(file.type)?file.type:'application/octet-stream'
    const meta={bucketName:bucket,objectName:name,contentType,cacheControl:'3600'}
    const init=await call(storage+'/storage/v1/upload/resumable','POST',{
      'Upload-Length':String(file.size),'Upload-Metadata':Object.entries(meta).map(([k,v])=>k+' '+btoa(v)).join(',')})

@@ -52,7 +52,7 @@ function change(){
   if(!$('source').value.trim())return
   try{
     const u=parse($('source').value)
-    $('clean').textContent='✓ '+u.hostname+' · 仅提取网址'
+    $('clean').textContent='✓ '+u.hostname+' · 将整理公开正文'
     $('out').hidden=false
     $('out').textContent=u.href
     $('post').disabled=pending
@@ -157,7 +157,7 @@ async function progress(id,ticket){
       if(run.status==='completed'){
         studio.finished(run.conclusion==='success')
         $('done').querySelector('h2').textContent=run.conclusion==='success'?'发布成功':'发布未完成'
-        $('result').textContent=run.conclusion==='success'?'网站已更新。若暂未显示，请稍后刷新。':'可能是重复链接、没有公开标题或部署失败。请先核对网站，再决定是否重试。'
+        $('result').textContent=run.conclusion==='success'?'网站已更新。若暂未显示，请稍后刷新。':'请先查看管理列表。若来源需要登录、禁止读取或没有完整正文，请改用「文章」粘贴获授权的图文。'
         return
       }
       $('result').textContent='正在处理，关掉页面也会继续。'
@@ -171,8 +171,8 @@ $('post').onclick=async()=>{
   let link
   try{link=parse($('source').value).href}catch{change();return}
   if(link!==$('out').textContent){change();return}
-  const inputs={link,mode:'分享',note:$('note').value.trim(),category:$('category').value.trim(),headline:$('headline').value.trim(),full:false}
-  await dispatch(inputs)
+  const inputs={link,mode:'分享',note:$('note').value.trim(),category:$('category').value.trim(),headline:$('headline').value.trim(),full:true}
+  await studio.publishLink(inputs)
 }
 async function dispatch(inputs){
   if(pending)return
@@ -190,6 +190,7 @@ async function dispatch(inputs){
     tell('等待网站更新。')
     const id=data.workflow_run_id||data.id
     if(id&&/^\d+$/.test(String(id)))progress(id,++generation)
+    return true
   }catch(e){
     if(e.status===401||e.status===403){panel(true);$('authStatus').textContent=e.message}
     tell(e.status?e.message:'没有收到确认。请检查网络并先查看网站，避免重复提交。',true)
