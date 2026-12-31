@@ -20,14 +20,15 @@ function tell(msg,error=false){
 function showStatus(){
   $('settings').textContent=access?'已连接 · 设置':'连接设置'
   $('forget').hidden=!access
-  change()
 }
 function busy(value){
   pending=value
-  for (const id of ['settings','bind','forget','token','remember','clip','source','headline','category','note','post']) $(id).disabled=value
-  if(!value)change()
+  for (const id of ['settings','bind','forget','token','remember','clip','source','note']) $(id).disabled=value
+  $('composer').inert=value
 }
 function parse(text) {
+  if(text.length>8000)throw Error('分享文字过长，请只粘贴公开网址。')
+  if((text.match(/https?:\/\//gi)||[]).length>1)throw Error('包含多个链接，请只留一个。')
   const hits=text.match(/https?:\/\/[^\s<>"'）】\]，。！？、；》]+/gi)||[]
   if(hits.length!==1)throw Error(hits.length?'包含多个链接，请只留一个。':'请粘贴含有网址的分享内容。')
   let raw=hits[0].replace(/[.,;!]+$/,'')
@@ -37,27 +38,14 @@ function parse(text) {
   if (u.username||u.password||u.port||raw.includes('\\')||!u.hostname.includes('.')||/\.(local|internal|localhost|lan)$|^\d+\.\d+\.\d+\.\d+$/i.test(u.hostname))throw Error('请使用公开网页的网址。')
   u.hash=''
   for(const k of Array.from(u.searchParams.keys())){
-    if(/^(token|access_token|api_key|key|password|session|sessionid|auth|signature|code|ticket|pass_ticket|secret|authorization|invite|x-amz-signature)$/i.test(k))throw Error('链接可能带有授权信息，请改用公开分享链接。')
+    if(/^(token|access_token|id_token|refresh_token|api_?key|key|password|session|sessionid|auth|signature|code|ticket|pass_ticket|secret|authorization|invite|x-amz-signature|x-amz-credential|x-goog-signature)$/i.test(k))throw Error('链接可能带有授权信息，请改用公开分享链接。')
     if(/^(utm_.*|share_source|share_medium|share_id|share_token|vd_source|spm_id_from|xsec_source|xsec_token|igsh|gclid|fbclid)$/i.test(k)
       ||(/(^|\.)(twitter|x)\.com$/.test(u.hostname)&&/^(t|s|ro)$/i.test(k))
       ||(/(^|\.)(youtu\.be|youtube\.com)$/.test(u.hostname)&&k==='si')) u.searchParams.delete(k)
   }
+  if(/(^|\.)(twitter|x)\.com$/.test(u.hostname)&&/\/status(?:es)?\/\d+/.test(u.pathname))u.search=''
   if(u.href.length>4096)throw Error('链接太长，请换用短链接。')
   return u
-}
-function change(){
-  $('post').disabled=true
-  $('out').hidden=true
-  $('clean').textContent=''
-  if(!$('source').value.trim())return
-  try{
-    const u=parse($('source').value)
-    $('clean').textContent='✓ '+u.hostname+' · 将整理公开正文'
-    $('out').hidden=false
-    $('out').textContent=u.href
-    $('post').disabled=pending
-    $('post').textContent=access?'确认发布':'先连接我的网站'
-  }catch(e){$('clean').textContent=e.message}
 }
 // Persist only after explicit opt-in. The device key stays non-exportable in IndexedDB.
 async function vault(op,value){
@@ -134,14 +122,12 @@ $('forget').onclick=async()=>{
   catch{$('authStatus').textContent='请在浏览器设置中清除本站数据。'}
   finally{showStatus();busy(false);tell('已断开连接。')}
 }
-$('source').oninput=change
 $('clip').onclick=async()=>{
   try{
     const text=await navigator.clipboard.readText()
     if(!text||text.length>8000)throw Error()
     $('source').value=text
-    change()
-    tell('请核对将公开的网址。')
+    reader.changed()
   }catch{
     $('source').focus()
     tell('请长按链接框，选择“粘贴”。')
@@ -165,21 +151,11 @@ async function progress(id,ticket){
   }
   if(ticket===generation)$('result').textContent='已提交，暂时无法确认结果，请稍后查看网站。'
 }
-$('post').onclick=async()=>{
-  if(pending)return
-  if(!access){panel(true);window.scrollTo(0,0);return}
-  let link
-  try{link=parse($('source').value).href}catch{change();return}
-  if(link!==$('out').textContent){change();return}
-  const inputs={link,mode:'分享',note:$('note').value.trim(),category:$('category').value.trim(),headline:$('headline').value.trim(),full:true}
-  await studio.publishLink(inputs)
-}
 async function dispatch(inputs){
   if(pending)return
   if(!access){panel(true);window.scrollTo(0,0);return}
   busy(true)
   studio.lock(true)
-  $('post').textContent='正在提交…'
   try{
     const data=await api(workflow+'/dispatches',access,{ref:'main',inputs})
     studio.sent()
@@ -198,10 +174,10 @@ async function dispatch(inputs){
 }
 $('again').onclick=()=>{
   generation++
-  for(const id of ['source','note','headline','category'])$(id).value=''
+  for(const id of ['source','note'])$(id).value=''
+  reader.clear()
   studio.again()
   $('done').hidden=true
-  change()
 }
 async function init(){
   busy(true)
@@ -216,6 +192,7 @@ async function init(){
   finally{showStatus();busy(false)}
 }
 const studio=window.startStudio({dispatch,tell,panel,connected:()=>!!access,busy:()=>pending})
+const reader=window.BlinkPreview.start({parse,studio})
 init().then(()=>{
  if(location.hash==='#review')$('sections').querySelector('[data-mode=review]').click()
 })

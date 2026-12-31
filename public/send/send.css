@@ -135,7 +135,41 @@ html.studio-locked body,[hidden]{display:none!important}
 .cover-error,#quickStatus,#manageStatus{display:block;font-size:13px;margin:7px 0;color:var(--soft);overflow-wrap:anywhere}
 .cover-error:empty,#quickStatus:empty,#manageStatus:empty{display:none}
 .cover-choice[aria-busy=true] .cover-tools{pointer-events:none;opacity:.55}
-#quickMeta{margin:12px 0}
+#source{min-height:76px;overflow-wrap:anywhere}
+#recognition{display:flex;align-items:center;gap:10px;margin-top:8px}
+#recognition:has(output:empty),#readNotice:empty,#readActions:not(:has(button:not([hidden]))){display:none}
+#recognition output{flex:1;padding:0;font-size:14px;color:var(--soft)}
+#recognition:is([data-status=ready],[data-status=draft],[data-status=existing]) output{color:var(--accent)}
+#recognition:is([data-status=failed],[data-status=failed-input],[data-status=partial]) output{color:#a63922}
+@media(prefers-color-scheme:dark){#recognition:is([data-status=failed],[data-status=failed-input],[data-status=partial]) output{color:#ffab99}}
+#recognition[data-status=busy]::before{content:'';width:13px;height:13px;flex:none;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%}
+@media(prefers-reduced-motion:no-preference){#recognition[data-status=busy]::before{animation:readlink 1s linear infinite}@keyframes readlink{to{transform:rotate(1turn)}}}
+#linkHelp{margin:10px 0;line-height:1.7}
+#readActions,#resumeShare{margin-top:12px}
+#readActions button,#resumeShare{color:var(--accent);margin-left:0;min-height:42px}
+#readActions{flex-wrap:wrap}
+#shareResult{margin:20px 0 0;border-top:1px solid var(--line)}
+.share-controls{position:sticky;z-index:3;top:0;padding:12px 0;background:var(--paper);flex-wrap:wrap}
+.share-controls strong{margin-right:auto;white-space:nowrap}
+.share-controls button,.share-controls button:last-child{width:auto;min-height:40px;margin-left:0;padding:8px 13px;font-size:14px}
+#readNotice{margin:0 0 14px;font-size:13px}
+.share-lead{padding:14px;background:var(--wash);border-radius:12px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}
+.share-lead>div{flex:1 1 225px;min-width:0}
+.share-lead img{width:35%;aspect-ratio:16/9;object-fit:cover;object-position:50% 29%;border-radius:8px}
+.share-lead small{font-size:13px;color:var(--accent)}
+.share-lead h2{font-size:21px;line-height:1.42;letter-spacing:.01em;margin:5px 0 0}
+.share-lead p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin:6px 0 0}
+.share-lead[data-unavailable]::after,.share-lead[data-empty]::after{content:'封面未能加载，可在修改内容时更换';width:100%;color:var(--soft);font-size:13px}
+.share-lead[data-empty]::after{content:'暂无封面，可自行选图或保留纯文字'}
+.share-divider{display:flex;align-items:center;gap:10px;margin:21px 0 0;font-size:13px;color:var(--soft)}
+.share-divider::after{content:'';height:1px;background:var(--line);flex:1}
+.share-origin{display:block;font-weight:500;color:var(--accent);overflow-wrap:anywhere;padding:12px 0;border-top:1px solid var(--line)}
+#shareFields label{font-size:14px}
+#external[readonly]{color:var(--soft);font-size:14px}
+#editor .bm-resource strong{overflow-wrap:anywhere}
+#resultPage .bm-inline .bm-resource{display:none}
+@media(max-width:520px){.share-lead{gap:10px;padding:12px}.share-lead img{width:100%}.share-lead h2{font-size:20px}.share-controls{gap:6px}.share-controls button,.share-controls button:last-child{padding-inline:10px}}
+@media(max-width:355px){.share-controls strong{font-size:14px}.share-controls button,.share-controls button:last-child{font-size:13px;padding-inline:8px}}
 #coverPost{margin:7px 0 21px}
 #entries .row{display:flex;flex-wrap:wrap;gap:6px}
 #entries .row button{padding-inline:11px;margin-left:0}

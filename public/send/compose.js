@@ -2,12 +2,12 @@
 window.startStudio=({dispatch,tell,panel,connected,busy})=>{
  const $=id=>document.getElementById(id), S=window.BlinkStory, editor=$('editor')
  const F=window.BlinkFiles,U=window.BlinkUploads
- const types={post:'文章',work:'作品',share:'分享'},titles={post:'写文章',work:'发布作品',share:'分享新发现',manage:'内容管理',review:'评论审核',edit:'编辑分享'}
+ const types={post:'文章',work:'作品',share:'分享'},titles={post:'写文章',work:'发布作品',share:'分享新发现',manage:'内容管理',review:'评论审核',edit:'编辑分享',reviewShare:'编辑新分享'}
  const fields=['subject','intro','tag','external']
- const cover=coverPicker('writerCover',save),quick=coverPicker('quickCover'),manager=coverPicker('manageCover')
+ const cover=coverPicker('writerCover',save),manager=coverPicker('manageCover')
  let coverTarget=null,coverBusy=false,processing=false
  let mode='share',model=null,items=[],by='all',savedRange,resourceNode,resourceKind,preview=null,queued=null,dirty=false
- const isWriter=()=>['post','work','edit'].includes(mode)
+ const isWriter=()=>['post','work','edit','reviewShare'].includes(mode)
  const date=()=>new Date(Date.now()+28800000).toISOString().slice(0,10)
  const draftKey=()=> 'blinkman.draft.'+mode
  function normalUrl(s){
@@ -88,7 +88,18 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
   return {blocks,lost,srcImages}
  }
  function read(){
-  return {...model,title:$('subject').value.trim(),summary:$('intro').value.trim(),tag:$('tag').value.trim(),...cover.options(),link:$('external').value.trim(),blocks:parse(editor).blocks}
+  const source=mode==='reviewShare'?{note:$('note').value.trim(),author:$('originalAuthor').value.trim()}:{}
+  return {...model,...source,title:$('subject').value.trim(),summary:$('intro').value.trim(),tag:$('tag').value.trim(),...cover.options(),link:$('external').value.trim(),blocks:parse(editor).blocks}
+ }
+ function asPost(x){
+  if(!x.reviewedShare)return x
+  const {note,...doc}=x
+  const paragraphs=doc.blocks.map(b=>(b.runs||[]).map(r=>r.t).join('')).filter(Boolean).join('\n\n')
+  if(note&&note!==paragraphs)doc.blocks=[{kind:'quote',runs:[{t:note}]},...doc.blocks]
+  doc.summary=Array.from(note||doc.summary||paragraphs||doc.title).slice(0,150).join('')
+  doc.author=doc.author||new URL(doc.link).hostname
+  doc.tag=doc.tag||'分享'
+  return doc
  }
  function save(){
   if(!isWriter())return
@@ -106,12 +117,21 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
  const currentDraft=()=>{try{return JSON.parse(localStorage.getItem(draftKey()))}catch{return null}}
  function load(x){
   model={type:x.type,id:x.id||'',edition:x.edition||'',date:x.date||date()}
+  const reviewing=mode==='reviewShare'
+  if(reviewing)Object.assign(model,{reviewedShare:true,source:x.source,sourceCovers:x.sourceCovers||[],platform:x.platform})
+  $('shareFields').hidden=!reviewing
+  $('note').value=reviewing?x.note||'':''
+  $('originalAuthor').value=reviewing?x.author||'':''
+  $('external').readOnly=reviewing
+  $('assetKind').querySelector('[value=import]').disabled=reviewing
+  $('preview').textContent=reviewing?'返回分享预览':'排版预览'
+  $('submitStory').textContent=reviewing?'核对发布':'检查并发布'
   const published=x.type==='share'&&(items.find(i=>i.id===x.id)||window.BLOG?.find(i=>i.id===x.id))
   cover.set(published&&x.link===published.link?{...x,sourceCovers:published.sourceCovers}:x)
   ;[x.title,x.summary,x.tag,x.link].forEach((v,i)=>$(fields[i]).value=v||'')
   $('tag').placeholder=types[x.type]
   $('externalLabel').firstChild.nodeValue=x.type==='work'?'作品网址':'来源网址'
-  $('meta').open=false
+  $('meta').open=reviewing
   let content=x.blocks||S.legacy(x.body)
   if(!x.blocks&&x.type==='share'){
    const player=S.player(x.link)
@@ -119,20 +139,23 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
    content=[...(player?[{kind:'video',url:x.link,title:''}]:original.map(url=>({kind:'image',url,title:''}))),...content]
    cover.update(content)
   }
-  editor.innerHTML=S.render(content,'../',true)
+  const edge=b=>b&&Object.hasOwn(S.names,b.kind)?'<p><br></p>':''
+  // A noneditable attachment at the edge otherwise traps the caret on mobile.
+  editor.innerHTML=edge(content[0])+S.render(content,'../',true)+edge(content.at(-1))
   F.hydrate(editor,true)
   $('draft').textContent=x.id?'编辑已发布的'+types[x.type]:'仅保存在当前浏览器'
   $('writerInfo').textContent=''
-  $('reset').textContent=mode==='edit'?'放弃修改':'新建'
+  $('reset').textContent=mode==='edit'?'放弃修改':reviewing?'放弃草稿':'新建'
   savedRange=null;dirty=false
  }
  function change(next,existing){
   if(busy()||processing||coverBusy)return
-  if(cover.pending()||quick.pending()){tell('本机仍在处理封面，请稍候。');return}
+  if(cover.pending()){tell('本机仍在处理封面，请稍候。');return}
   if(isWriter()&&dirty)save()
   let draft=null
   try{draft=JSON.parse(localStorage.getItem('blinkman.draft.'+next))}catch{}
-  if(existing&&draft&&draft.id!==existing.id&&!confirm('将替换这个分类在本机保存的草稿，继续吗？'))return
+  const same=existing&&draft&&(next==='reviewShare'?draft.source===existing.source:draft.id===existing.id)
+  if(existing&&draft&&!same&&!confirm('将替换这个分类在本机保存的草稿，继续吗？'))return
   mode=next
   $('done').hidden=true
   $('composer').hidden=mode!=='share'
@@ -142,18 +165,19 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
   if(mode==='review'||location.hash==='#review'){
    history.replaceState(history.state,'',location.pathname+location.search+(mode==='review'?'#review':''))
   }
-  document.dispatchEvent(new Event('blink-section'))
-  $('sections').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===(mode==='edit'?'manage':mode)))
+  document.dispatchEvent(new CustomEvent('blink-section',{detail:mode}))
+  $('sections').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===(mode==='edit'?'manage':mode==='reviewShare'?'share':mode)))
   $('heading').textContent=titles[mode]
-  tell(({post:'直接写作，或粘贴自己的公众号图文。',work:'用一页展示文字、图片、视频和附件。',manage:'编辑已发布的内容，也可单独更换封面。',review:'审核通过后，评论才会显示在对应帖子下。',share:'粘贴公开链接，将正文和媒体整理成帖子。',edit:'修改卡片文字和配图。'})[mode])
+  tell(({post:'直接写作，或粘贴自己的公众号图文。',work:'用一页展示文字、图片、视频和附件。',manage:'编辑已发布的内容，也可单独更换封面。',review:'审核通过后，评论才会显示在对应帖子下。',share:'粘贴公开链接，自动识别封面、标题和正文。确认后才会发布。',edit:'修改卡片文字和配图。',reviewShare:'可更换封面、修改标题和正文。发布时会保留下面的原文地址。'})[mode])
   if(isWriter()){
     const d=currentDraft()
-    const restore=d&&(!existing||d.id===existing.id&&confirm('有这条内容的本机草稿，要继续编辑草稿吗？'))
+    const restore=d&&(!existing||same&&(mode==='reviewShare'||confirm('有这条内容的本机草稿，要继续编辑草稿吗？')))
     if(restore){load(d);$('draft').textContent='已恢复本机草稿'}
     else {load(existing||{type:mode});if(existing)save()}
   }
   if(mode==='manage')refresh()
   window.scrollTo(0,0)
+  return true
  }
  $('sections').onclick=e=>{const next=e.target.closest('[data-mode]')?.dataset.mode;if(next)change(next)}
  $('reset').onclick=()=>{
@@ -161,7 +185,8 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
   F.discard(F.refs(currentDraft()))
   try{localStorage.removeItem(draftKey())}catch{}
   dirty=false
-  if(mode==='edit')change('manage');else load({type:mode})
+  if(mode==='reviewShare'){$('source').value='';change('share')}
+  else if(mode==='edit')change('manage');else load({type:mode})
  }
  $('writer').oninput=e=>{if(!e.target.closest('.cover-choice')&&e.target.type!=='file')save()}
  function keep(){
@@ -169,6 +194,15 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
   if(sel.rangeCount&&editor.contains(sel.getRangeAt(0).commonAncestorContainer))savedRange=sel.getRangeAt(0).cloneRange()
  }
  document.addEventListener('selectionchange',keep)
+ editor.onkeydown=e=>{
+  if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='a'){
+   e.preventDefault()
+   const range=document.createRange()
+   range.selectNodeContents(editor)
+   const sel=getSelection()
+   sel.removeAllRanges();sel.addRange(range);keep()
+  }
+ }
  function restore(){
   editor.focus()
   const sel=getSelection()
@@ -189,9 +223,9 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
   const html=clip.getData('text/html'),plain=clip.getData('text/plain')
   const single=normalUrl(plain.trim())
   if(single&&!/\s/.test(plain.trim())&&!/<(?:img|video|audio)\b/i.test(html)){
-   const kind=S.mediaKind(single)||(/\.(zip|rar|pdf|docx?|xlsx?|stl|step|3mf)(?:[?#]|$)/i.test(single)?'file':'import')
+   const kind=S.mediaKind(single)||(/\.(zip|rar|pdf|docx?|xlsx?|stl|step|3mf)(?:[?#]|$)/i.test(single)?'file':mode==='reviewShare'?'link':'import')
    insert(S.render([{kind,url:single,title:''}],'../',true)+'<p><br></p>')
-   $('writerInfo').textContent=kind==='import'?'发布时导入此网页的正文。请确认有权分享，普通引用请用「链接 → 普通链接」。':'已插入外部媒体或文件，内容将从来源站加载。'
+   $('writerInfo').textContent=kind==='import'?'发布时导入此网页的正文。请确认有权分享，普通引用请用「链接 → 普通链接」。':kind==='link'?'已作为原文中的普通链接保留。':'已插入外部媒体或文件，内容将从来源站加载。'
    return
   }
   let result={blocks:[],lost:0,srcImages:0}
@@ -215,7 +249,7 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
   const b=document.createElement(k==='link'?'button':'label')
   b.className='pick'
   b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+drawings[k]+'"/></svg>'+S.names[k]
-  if(k==='link')b.onclick=()=>openAsset('import',null)
+  if(k==='link')b.onclick=()=>openAsset(mode==='reviewShare'?'link':'import',null)
   else{
    const input=document.createElement('input')
    input.type='file';input.multiple=true;input.setAttribute('aria-label','选择'+S.names[k])
@@ -304,15 +338,32 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
  function input(mode,x){
   return {mode,entry:JSON.stringify(x)}
  }
+ const payloadSize=x=>new TextEncoder().encode(JSON.stringify(x)).length
+ async function publishData(x){
+  const data=input('保存创作',asPost(x))
+  const limit=62000-170*F.count(x)
+  if(payloadSize(data)<=limit)return data
+  if(x.type==='share'&&window.CompressionStream&&payloadSize(data.entry)<990000){
+   const stream=new Blob([data.entry]).stream().pipeThrough(new CompressionStream('gzip'))
+   const bytes=new Uint8Array(await new Response(stream).arrayBuffer())
+   if(bytes.length<46500){
+    data.entry='gz1:'+btoa(String.fromCharCode(...bytes))
+    if(payloadSize(data)<=limit)return data
+   }
+  }
+  throw Error('内容太长，请删减或拆分后再发布。完整草稿仍保存在本机。')
+ }
  function validate(x){
   if(!x.title||!x.blocks.some(b=>b.kind!=='hr'))return '请填写标题并添加正文或资源。'
-  if(x.blocks.length>600)return '最多 600 个段落，请分篇发布。'
+  if(x.type!=='share'&&x.blocks.length>600)return '最多 600 个段落，请分篇发布。'
+  if(x.type==='share'&&asPost(x).blocks.length>1400)return '分享最多 1400 个段落，请删减后再发布。'
+  if(x.reviewedShare&&(!x.link||!normalUrl(x.source)||x.blocks.some(b=>b.kind==='import')))return '请核对来源网址与分享正文。'
   if(x.link&&!normalUrl(x.link))return '请检查来源或作品网址。'
   if(cover.check())return cover.check()
+  if(x.cover?.includes('://')&&!normalUrl(x.cover))return '请使用不含授权信息的公开图片网址。'
   if(x.cover&&!F.isLocal(x.cover)&&!S.pic(x.cover)&&!['desk','palette'].includes(x.cover))return '请检查封面网址。'
   if(x.blocks.filter(b=>b.kind==='import').length>4)return '一次最多导入四篇网页。'
   if(x.blocks.some(b=>b.url&&!F.isLocal(b.url)&&!(b.kind==='image'&&S.pic(b.url,'../')&&!b.url.includes('://'))&&!normalUrl(b.url)))return '请检查附件或引用的网址。'
-  if(new TextEncoder().encode(JSON.stringify(input('保存创作',x))).length+170*F.count(x)>62000)return '内容较长，请拆分后发布。本机已保留草稿。'
   return ''
  }
  function proof(){
@@ -321,18 +372,26 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
   if(err){$('writerInfo').textContent=err;return}
   save()
   preview=x
-  $('sample').innerHTML=S.page({...x,tag:x.tag||types[x.type]},'../')
+  if(x.reviewedShare)window.BlinkPreview.paint($('sample'),asPost(x))
+  else $('sample').innerHTML=S.page({...x,tag:x.tag||types[x.type]},'../')
   $('checkInfo').textContent=(x.id?'将更新已有内容。':'将公开发布到「'+types[x.type]+'」。')+'请检查图片和外链权限，仓库历史可能保留旧版本。'
+  if(x.reviewedShare)$('checkInfo').textContent='确认后将按此版本公开到「首页」和「分享」，不会重新抓取原文。请确认你有权分享。'
   $('publishNow').textContent=connected()?'确认发布':'连接后发布'
   const n=F.count(x)
-  if(n)$('checkInfo').textContent='确认后上传 '+n+' 个文件。照片和视频只上传处理后的版本，请先核对画面和声音。'
+  if(n)$('checkInfo').textContent+=' 确认后上传 '+n+' 个文件。照片和视频只上传处理后的版本，请先核对画面和声音。'
   if(x.blocks.some(b=>b.kind==='import'))$('checkInfo').textContent+=' 网页会在发布时导入正文，请确认有权分享。'
   $('uploadStatus').textContent=''
   $('proof').showModal()
-  F.hydrate($('sample'))
+  if(!x.reviewedShare)F.hydrate($('sample'))
   $('proof').scrollTop=0
  }
- $('preview').onclick=proof
+ $('preview').onclick=()=>{
+  if(mode!=='reviewShare'){proof();return}
+  if(cover.pending()||processing)return
+  save()
+  if($('draft').textContent.startsWith('无法'))return
+  change('share')
+ }
  $('submitStory').onclick=proof
  $('continue').onclick=()=>$('proof').close()
  $('proof').onclose=()=>{$('sample').replaceChildren();F.dispose()}
@@ -346,6 +405,7 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
    $('publishNow').disabled=$('continue').disabled=true
    const report=text=>$('uploadStatus').textContent=text
    try{
+    const data=await publishData(preview)
     if(local&&!await U.ensure()){
      report('请先登录站主账号，再确认发布。')
      return
@@ -355,7 +415,7 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
     if(error)throw Error(error)
     queued={key:draftKey(),text:JSON.stringify(preview)}
     $('proof').close()
-    await dispatch(input('保存创作',doc))
+    await dispatch(local?await publishData(doc):data)
    }catch(err){report((err.message||'上传失败')+' 草稿已保留，尚未提交发布。')}
    finally{uploading=false;$('publishNow').disabled=$('continue').disabled=false}
  }
@@ -437,21 +497,13 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
   }catch(err){report(err.message||'封面未上传，请重试。')}
   finally{coverBusy=false;$('applyCover').disabled=$('cancelCover').disabled=$('manageCover').inert=false}
  }
- async function publishLink(inputs){
-  if(quick.pending()||coverBusy||busy()){tell('封面仍在本机处理中，请稍候。');return}
-  coverBusy=true
-  $('composer').inert=$('sections').inert=true
-  const report=text=>$('quickStatus').textContent=text
-  try{
-   const selected=await prepareCover(quick,report)
-   inputs.entry=JSON.stringify(selected)
-   const ok=await dispatch(inputs)
-   if(ok){quick.set();$('quickMeta').open=false;report('')}
-  }catch(err){report(err.message||'请检查封面。')}
-  finally{coverBusy=false;$('composer').inert=$('sections').inert=false}
- }
  return {
-   publishLink,
+   asPost,
+   openShare(x,check){
+    if(x.id){change('edit',x);return}
+    if(!change('reviewShare',x))return
+    if(check)proof()
+   },
    lock(flag){
     $('writer').inert=$('manager').inert=$('sections').inert=flag
     if(flag&&mode!=='share')tell('正在提交…')
@@ -459,7 +511,7 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
    sent(){
     if(mode==='share')queued=null
     $('writer').hidden=$('manager').hidden=true
-    $('again').textContent=mode==='share'?'再分享一条':'返回管理'
+    $('again').textContent=mode==='reviewShare'?'再分享一条':'返回管理'
     dirty=false
    },
    finished(ok){
@@ -470,6 +522,6 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
     }
     queued=null
    },
-   again(){change(mode==='share'?'share':'manage')}
+   again(){change(mode==='reviewShare'?'share':'manage')}
  }
 }

@@ -8,18 +8,18 @@
 <meta name="theme-color" content="#1D4ED8">
 <link rel="icon" href="../cat.svg?v=media6">
 <link rel="apple-touch-icon" href="../cat.svg?v=media6">
-<link rel="stylesheet" href="send.css?v=media6"><link rel="stylesheet" href="../story.css?v=media7"><link rel="stylesheet" href="../comments.css?v=media6">
+<link rel="stylesheet" href="send.css?v=preview9"><link rel="stylesheet" href="../story.css?v=media7"><link rel="stylesheet" href="../comments.css?v=media6">
 <title>Blinkman 创作台</title>
 <script src="frame.js?v=media6"></script><script defer src="../story.js?v=covers8"></script>
 <script defer src="privacy.js?v=media6"></script><script defer src="files.js?v=media6"></script><script defer src="covers.js?v=covers8"></script><script defer src="../storage-config.js"></script><script defer integrity="sha384-+YDM5qeRF3T05pMKg7z8vB3K3JMJnrr8MVMAE3ohuTzHnQm00DDom022cb6P8fR/" src="auth.min.js?v=2.121.0"></script><script defer src="../owner.js?v=media6"></script>
 <script defer src="../content.js"></script><script defer src="../cloud-comments.js?v=media6"></script><script defer src="../comments.js?v=media6"></script>
-<script defer src="uploads.js?v=media6"></script><script defer src="compose.js?v=covers8"></script><script defer src="send.js?v=media6"></script>
+<script defer src="uploads.js?v=media6"></script><script defer src="preflight.js?v=preview9"></script><script defer src="compose.js?v=preview9"></script><script defer src="send.js?v=preview9"></script>
 <link rel="stylesheet" href="../palette.css?v=1">
 <script defer src="../palette.js?v=1"></script>
 </head>
 <body class="studio"><main>
 <header><img src="../cat.svg" width="38" alt=""><strong>Blinkman</strong><div class="colors" role="group" aria-label="主题配色"><button type="button" data-color="royal" title="皇家蓝与白色" aria-label="皇家蓝与白色"></button><button type="button" data-color="hot" title="热红与柔米色" aria-label="热红与柔米色"></button></div><button id="settings" aria-expanded="false">连接设置</button></header>
-<dialog id="storageLogin" aria-labelledby="ownerTitle"><h2 id="ownerTitle">登录站主账号</h2><p>评论审核与附件上传共用这次登录。</p>
+<dialog id="storageLogin" aria-labelledby="ownerTitle"><h2 id="ownerTitle">登录站主账号</h2><p>链接识别、评论审核和附件上传共用这次登录。</p>
 <form id="storageForm" method="post"><label>邮箱<input id="storeMail" type="email" autocomplete="username" required></label><label>密码<input id="storePass" type="password" autocomplete="current-password" required></label>
 <label class="line"><input id="keepOwner" type="checkbox" checked>在这台私人设备上保持登录</label>
 <p>同一浏览器下次会自动登录。共用设备请取消勾选。</p>
@@ -36,20 +36,26 @@
 </section>
 <nav id="sections" aria-label="创作类型"><button data-mode="share" aria-pressed="true">分享</button><button data-mode="post">文章</button><button data-mode="work">作品</button><button data-mode="manage">管理</button><button data-mode="review" aria-controls="moderation">审核<span id="pendingBadge" hidden></span></button></nav>
 <h1 id="heading">分享<span>新发现</span></h1>
-<p id="hint" role="status">粘贴公开链接，将正文和媒体整理成帖子。</p>
+<p id="hint" role="status">粘贴公开链接，自动识别封面、标题和正文。确认后才会发布。</p>
 <section id="composer">
-<div class="row"><label for="source">分享链接</label><button id="clip">粘贴</button></div>
-<textarea rows="3" id="source" maxlength="8000" placeholder="微信文章、小红书笔记、B 站视频…" spellcheck="false"></textarea>
-<output id="clean" aria-live="polite"></output>
-<label>推荐语 <small>选填</small><textarea id="note" rows="3" maxlength="3000" placeholder="哪一点让你想把它留下来？"></textarea></label>
-<details><summary>标题和分类</summary><label>标题<input id="headline" maxlength="100" placeholder="默认从原文读取"></label><label>分类<input id="category" maxlength="12" placeholder="分享"></label></details>
-<details id="quickMeta"><summary>设置封面</summary><div id="quickCover"></div></details><p id="quickStatus" role="status"></p>
-<p>仅分享有权公开的内容。发布时整理正文和原文出处，图片与视频从来源站播放。若无法读取正文，发布会停止。</p>
-<p id="out" hidden></p><button class="primary" id="post" disabled>确认发布</button>
+<div class="row"><label for="source">分享链接</label><button id="clip">粘贴链接</button></div>
+<textarea rows="2" id="source" maxlength="8000" placeholder="粘贴微信文章、X 帖子、B 站视频等链接或分享文字…" autocomplete="off" spellcheck="false" aria-describedby="clean"></textarea>
+<div id="recognition"><output id="clean" aria-live="polite"></output><button id="cancelRead" hidden>取消</button></div>
+<p id="linkHelp">登录站主后自动读取公开网页，预览不会发布帖子。图片和视频仍从原站加载。</p>
+<div id="readActions" class="row"><button id="retryRead" hidden>重新识别</button><button id="manual" hidden>手动填写</button></div>
+<button id="resumeShare" hidden>继续编辑本机草稿</button>
+<div id="shareResult" hidden>
+ <div class="row share-controls"><strong id="resultLabel">分享预览</strong><button id="editShare">修改内容</button><button id="verifyShare" class="primary">核对发布</button></div>
+ <p id="readNotice"></p><div id="resultPage"></div>
+</div>
 </section>
 <section hidden id="writer">
 <div class="row"><span id="draft" role="status"></span><button id="reset">新建</button></div>
 <input id="subject" aria-label="标题" maxlength="100" placeholder="写一个标题">
+<div id="shareFields" hidden>
+<label>推荐语 <small>选填，会显示在正文开头</small><textarea id="note" rows="2" maxlength="3000" placeholder="为什么推荐这篇内容？"></textarea></label>
+<label>原作者<input id="originalAuthor" maxlength="100" placeholder="原作者或来源名称"></label>
+</div>
 <details id="meta"><summary>摘要、分类与封面</summary>
 <label>摘要<input id="intro" maxlength="160" placeholder="默认提取正文"></label>
 <label>分类<input id="tag" maxlength="12" placeholder="文章"></label>
