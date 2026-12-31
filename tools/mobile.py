@@ -163,6 +163,8 @@ def manage(root,mode,payload):
             elif k in ('image','video','audio','file','link'):
                 block['title']=field(b.get('title',''),200)
                 block['url']=resource(b['url'],k=='image')
+                if k=='video' and b.get('article'):
+                    block.update(extract.wechat_preview(block['url'],b.get('article'),b.get('poster')))
                 words.append(block['title'])
             elif k!='hr':raise ValueError('不支持的段落类型。')
             blocks.append(block)

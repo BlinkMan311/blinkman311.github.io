@@ -90,6 +90,20 @@ def clean_link(url):
     pairs=[(k,v) for k,v in parse_qsl(u.query,keep_blank_values=True) if k.lower() not in drop and not k.lower().startswith('utm_')]
     return u._replace(query=urlencode(pairs),fragment='').geturl()
 
+def wechat_preview(media, article, poster):
+    """Keep the provider's public poster and article when its player needs WeChat."""
+    if provider(media)!='微信视频' or not public_link(article):return {}
+    page=urlsplit(article)
+    if page.hostname!='mp.weixin.qq.com' or not re.fullmatch(r'/s(?:/[\w-]+)?/?',page.path):return {}
+    result={'article':clean_link(page._replace(scheme='https',netloc=page.hostname).geturl())}
+    if isinstance(poster,str) and len(poster)<=4096:
+        ref=unquote(poster) if re.match(r'^https?%3a',poster,re.I) else poster
+        ref=public_link(ref,'https://mp.weixin.qq.com/')
+        cover=urlsplit(ref)
+        if cover.hostname=='mmbiz.qpic.cn' and cover.path.startswith('/'):
+            result['poster']=clean_link(cover._replace(scheme='https',netloc=cover.hostname).geturl())
+    return result
+
 def structured(soup):
     for script in soup.select('script[type="application/ld+json"]')[:12]:
         try: data=json.loads(script.string or '')
@@ -160,7 +174,10 @@ def read_blocks(root,url):
             seen.add(link)
             caption=(n.get('alt') or n.get('title') or '').strip()[:200]
             if caption.lower() in ('图片','image','视频','video') or (n.parent and n.parent.find('figcaption',recursive=False)):caption=''
-            blocks.append(dict(kind={'img':'image','iframe':'video'}.get(tag,tag),url=link,title=caption))
+            block=dict(kind={'img':'image','iframe':'video'}.get(tag,tag),url=link,title=caption)
+            if wechat and tag=='iframe':
+                block.update(wechat_preview(link,url,n.get('data-cover','')))
+            blocks.append(block)
             return
         isblock=tag in ('p','section','article','div','main','pre','li','ul','ol','tr','td','figure','figcaption','blockquote','h1','h2','h3','h4','h5','h6')
         if isblock:flush(kind,align)

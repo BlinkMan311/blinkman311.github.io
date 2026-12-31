@@ -50,6 +50,22 @@ class Website(unittest.TestCase):
     def test_public_wechat(self):
         root='<div id="js_content" style="visibility:hidden;opacity:0"><p>Prefix</p><img data-src="'+PIC+'"><p>End</p></div>'
         self.assertEqual(extract.parse(root,'https://mp.weixin.qq.com/s/example')['body'],'Prefix\n\nEnd')
+    def test_wechat_video_preview(self):
+        article='https://mp.weixin.qq.com/s/testWxArticle'
+        player='https://mp.weixin.qq.com/mp/readtemplate?t=pages/video_player_tmpl&action=mpvideo&auto=0&vid=wxv_123456789'
+        poster='https://mmbiz.qpic.cn/sz_mmbiz_jpg/demo/0?wx_fmt=jpeg'
+        html='<div id="js_content"><p>Intro</p><iframe data-src="'+player+'" data-cover="'+poster.replace('https://','http%3A%2F%2F')+'"></iframe><p>End</p></div>'
+        with patch.object(extract,'fetch',side_effect=AssertionError):
+            data=extract.parse(html,article)
+            video=data['blocks'][1]
+            self.assertEqual((video['kind'],video['article'],video['poster']),('video',article,poster))
+            saved=self.save(blocks=data['blocks'])
+            self.assertEqual(saved['blocks'][1],video)
+            self.assertEqual(saved['cover'],'')
+            self.assertEqual(extract.wechat_preview(player,LINK,poster),{})
+            self.assertEqual(extract.wechat_preview(player,article,poster+'&token=private'),{'article':article})
+            self.assertEqual(extract.wechat_preview(player,article,PIC),{'article':article})
+            self.assertEqual(extract.wechat_preview(PIC,article,poster),{})
     def test_article_and_no_mirror(self):
         with patch.object(extract,'fetch',return_value=(LINK,ARTICLE.encode(),'text/html')) as get:
             mobile.update(self.root,'分享',LINK,full=True)
