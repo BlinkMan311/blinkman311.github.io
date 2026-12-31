@@ -2,7 +2,6 @@
 // No storage, database writes, client secrets or user cookies on external requests.
 import { DOMParser } from 'npm:linkedom@0.18.12'
 import ipaddr from 'npm:ipaddr.js@2.2.0'
-import { request } from 'node:https'
 
 const SITE='https://blinkman311.github.io'
 const LIMIT=6_000_000
@@ -90,33 +89,107 @@ async function pinned(u:URL,signal:AbortSignal){
  signal.throwIfAborted()
  if(!ips.length)throw new ReadFailure('dns')
  if(ips.some(ip=>ipaddr.parse(ip).range()!=='unicast'))throw new ReadFailure('address')
- return await new Promise<Response>((resolve,reject)=>{
-  const req=request({hostname:ips[0],port:443,method:'GET',path:u.pathname+u.search,
-   servername:u.hostname,agent:false,signal,headers:{...agent,Host:u.hostname,'Accept-Encoding':'identity'}},res=>{
-    const status=res.statusCode||500
-    const headers=new Headers()
-    for(const k of ['content-type','location','content-length'])if(typeof res.headers[k]==='string')headers.set(k,res.headers[k]!)
-    const type=headers.get('content-type')||''
-    if(status!==200||!/html|application\/json/i.test(type)||res.headers['content-encoding']&&res.headers['content-encoding']!=='identity'){
-     res.destroy()
-     if(status===200&&type.match(/html|application\/json/i))return reject(new ReadFailure('format'))
-     return resolve(new Response(null,{status,headers}))
-    }
-    let size=0
-    const chunks:Uint8Array[]=[]
-    res.on('data',c=>{size+=c.length;if(size>LIMIT){res.destroy();reject(new ReadFailure('length'))}else chunks.push(c)})
-    res.on('error',reject)
-    res.on('end',()=>{
-     if(!res.complete||size>LIMIT)return reject(new ReadFailure('response'))
-     const raw=new Uint8Array(size)
-     let pos=0
-     for(const chunk of chunks){raw.set(chunk,pos);pos+=chunk.length}
-     resolve(new Response(raw,{status,headers}))
-    })
-   })
-  req.on('error',reject)
-  req.end()
- })
+ const socket=await Deno.connect({hostname:ips[0],port:443,signal})
+ let stream:Deno.TcpConn|Deno.TlsConn=socket
+ const stop=()=>{try{stream.close()}catch{ /* Already closed by the peer. */ }}
+ signal.addEventListener('abort',stop,{once:true})
+ try{
+  signal.throwIfAborted()
+  if(socket.remoteAddr.hostname!==ips[0])throw new ReadFailure('address')
+  // Upgrade the very same connection. The original name is used for both
+  // SNI and certificate verification, with the runtime's default trust store.
+  stream=await Deno.startTls(socket,{hostname:u.hostname,alpnProtocols:['http/1.1']})
+  signal.throwIfAborted()
+  const fields={Host:u.hostname,...agent,'Accept-Encoding':'identity',Connection:'close'}
+  const bytes=new TextEncoder().encode(['GET '+u.pathname+u.search+' HTTP/1.1',
+   ...Object.entries(fields).map(([k,v])=>k+': '+v),'',''].join('\r\n'))
+  for(let pos=0;pos<bytes.length;){
+   const n=await stream.write(bytes.subarray(pos))
+   if(!n)throw new ReadFailure('connection')
+   pos+=n
+  }
+  return await readReply(stream)
+ }finally{signal.removeEventListener('abort',stop);stop()}
+}
+
+// Read one bounded reply on a single-use TLS socket. No cookies, forwarding
+// or connection reuse. The caller checks the destination of every redirect.
+export async function readReply(input:{read:(buf:Uint8Array)=>Promise<number|null>}){
+ const buffer=new Uint8Array(32768),decoder=new TextDecoder('latin1')
+ let start=0,end=0,framing=0
+ async function more(){
+  if(start<end)return true
+  end=await input.read(buffer)||0
+  start=0
+  return end>0
+ }
+ async function line(){
+  let s=''
+  while(await more()){
+   const nl=buffer.indexOf(10,start)
+   const cut=nl<0||nl>=end?end:nl+1
+   framing+=cut-start
+   if(framing>262144||s.length+cut-start>16384)throw new ReadFailure('length')
+   s+=decoder.decode(buffer.subarray(start,cut))
+   start=cut
+   if(s.endsWith('\r\n'))return s.slice(0,-2)
+   if(s.includes('\n'))throw new ReadFailure('response')
+  }
+  throw new ReadFailure('response')
+ }
+ let status=0
+ const headers=new Headers()
+ for(let i=0;i<4;i++){
+  const code=(await line()).match(/^HTTP\/1\.[01] (\d{3})(?: |$)/)
+  if(!code)throw new ReadFailure('response')
+  status=Number(code[1])
+  for(let s=await line();s;s=await line()){
+   const k=s.indexOf(':')
+   if(k<1||framing>65536)throw new ReadFailure('response')
+   const name=s.slice(0,k).toLowerCase()
+   if(status>=200&&['content-type','content-length','content-encoding','transfer-encoding','location'].includes(name))
+    headers.append(name,s.slice(k+1).trim())
+  }
+  if(status>=200)break
+ }
+ if(status<200||status>599)throw new ReadFailure('response')
+ const type=headers.get('content-type')||''
+ if(status!==200||!/html|application\/json/i.test(type))return new Response(null,{status,headers})
+ const transfer=headers.get('transfer-encoding')?.toLowerCase()
+ const size=headers.get('content-length')
+ if(transfer&&(transfer!=='chunked'||size!==null)||size!==null&&!/^\d+$/.test(size))throw new ReadFailure('response')
+ if(!/^(?:identity|gzip|deflate)$/i.test(headers.get('content-encoding')||'identity'))throw new ReadFailure('format')
+ if(Number(size)>LIMIT)throw new ReadFailure('length')
+ let raw=new Uint8Array(size===null?32768:Number(size))
+ let total=0
+ async function copy(count:number){
+  if(count+total>LIMIT)throw new ReadFailure('length')
+  while(count>0){
+   if(!await more())throw new ReadFailure('response')
+   const n=Math.min(end-start,count)
+   if(total+n>raw.length){
+    const larger=new Uint8Array(Math.min(LIMIT,Math.max(raw.length*2,total+n)))
+    larger.set(raw);raw=larger
+   }
+   raw.set(buffer.subarray(start,start+n),total)
+   start+=n;count-=n;total+=n
+  }
+ }
+ if(transfer){
+  while(true){
+   const n=(await line()).split(';',1)[0].trim()
+   if(!/^[a-f0-9]{1,12}$/i.test(n))throw new ReadFailure('response')
+   const len=parseInt(n,16)
+   if(!len){while(await line()){ /* Ignore trailers. */ }break}
+   await copy(len)
+   if(await line()!=='')throw new ReadFailure('response')
+  }
+ }else if(size!==null)await copy(Number(size))
+ else while(await more())await copy(end-start)
+ raw=raw.subarray(0,total)
+ const encoding=headers.get('content-encoding')?.toLowerCase()
+ const body=encoding==='gzip'||encoding==='deflate'?new Blob([raw]).stream().pipeThrough(new DecompressionStream(encoding)):raw
+ return new Response(body,{status,headers})
 }
 type Page={link:string,html:string,kind:string}
 type Reader=(link:string)=>Promise<Page>
