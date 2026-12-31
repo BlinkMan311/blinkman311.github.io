@@ -16,9 +16,9 @@ on:
         description: 分类（选填，最多 12 字）
         type: string
       full:
-        description: 我有转载许可，尝试保存正文与多图（默认仅摘要和封面）
+        description: 整理有权分享的公开正文，图片和视频引用来源网址
         type: boolean
-        default: false
+        default: true
       entry:
         description: 创作台数据（由网站自动填写，手动分享时留空）
         type: string
@@ -39,17 +39,17 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: main
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
       - name: 准备读取工具
-        run: python -m pip install --quiet requests beautifulsoup4 'pillow>=11'
+        run: python -m pip install --quiet --require-hashes --only-binary=:all: --platform any --target "$RUNNER_TEMP/blinkman-deps" -r tools/requirements.txt
       - name: 制作网站
-        run: python tools/mobile.py
+        run: PYTHONPATH="$RUNNER_TEMP/blinkman-deps" python tools/mobile.py
       - name: 只保存手机分享
         if: inputs.mode != '仅部署'
         env:
@@ -61,7 +61,7 @@ jobs:
           git commit -m "Update Blinkman mobile cards"
           gh auth setup-git
           git push origin HEAD:main
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           path: www
   deploy:
@@ -77,4 +77,4 @@ jobs:
     steps:
       - name: 更新网站
         id: publish
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
