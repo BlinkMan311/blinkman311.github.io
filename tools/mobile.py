@@ -3,8 +3,7 @@ import json, os, re, shutil, sys, time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
-from io import BytesIO
-from PIL import Image, ImageOps
+import hashlib
 import extract
 
 ROOT=Path(__file__).resolve().parent.parent
@@ -28,17 +27,6 @@ def address(text):
         raise ValueError('请勿提交带有登录信息的网址。')
     return url
 
-def store_image(src):
-    _,buf,_=extract.fetch(src,9_000_000)
-    with Image.open(BytesIO(buf)) as im:
-        if im.width*im.height>24_000_000 or im.format not in ('PNG','JPEG','GIF','WEBP') or min(im.size)<70:
-            raise ValueError('图片尺寸或格式不合适。')
-        im=ImageOps.exif_transpose(im)
-        im.thumbnail((1440,1800))
-        result=BytesIO()
-        im.convert('RGBA' if im.has_transparency_data else 'RGB').save(result,format='WEBP',quality=84,method=4)
-        return result.getvalue()
-
 def base(root):
     data=(root/'public'/'content.js').read_text(encoding='utf8')
     return json.loads(data.split('=',1)[1].strip().rstrip(';'))
@@ -61,10 +49,52 @@ def field(value,limit):
 
 def resource(value,image=False):
     url=field(value,4096).strip()
-    if image and re.fullmatch(r'[A-Za-z0-9_-]+\.(?:png|webp|jpe?g)',url):return url
-    if not url.startswith(('https://','http://')) or re.search(r'[\s<>"\\]',url):raise ValueError('请检查公开资源网址。')
-    address(url)
+    if image and re.fullmatch(r'[A-Za-z0-9_-]+\.(?:png|webp|jpe?g|gif|avif)',url,re.I):return url
+    if not extract.public_link(url):raise ValueError('请使用不含登录信息的公开资源网址。')
     return url
+
+def initial_cover(item):
+    for b in item.get('blocks',[]):
+        if b.get('kind')=='image' and b.get('url'):return b['url']
+    return next(iter(item.get('media',[]) or item.get('gallery',[])),'')
+
+def choose_cover(item,doc):
+    raw=doc.get('cover','')
+    custom=bool(raw) and doc.get('coverMode')!='auto'
+    if custom:
+        if raw in ('desk','palette') and raw==item.get('cover'):cover=raw
+        else:cover=resource(raw,True)
+    else:cover=initial_cover(item)
+    item.update(cover=cover,coverMode='custom' if custom else 'auto')
+
+def load_article(url):
+    url=resource(url)
+    try:
+        page=extract.collect(url)
+    except Exception:
+        raise ValueError('未读到公开正文。请将有权分享的图文直接粘贴到文章编辑器。') from None
+    if not extract.readable(page):raise ValueError('没有可导入的完整正文。请复制图文到文章编辑器。')
+    return page
+
+def expand(data):
+    """Explicit imports only. Ordinary links inside a document stay links."""
+    imported=0
+    for b in data:
+        kind=b['kind']
+        if kind=='link':
+            kind=extract.media_kind(b.get('url')) or ('video' if extract.provider(b.get('url')) else 'link')
+            b=dict(b,kind=kind)
+        if kind!='import':
+            yield b
+            continue
+        imported+=1
+        if imported>4:raise ValueError('一次最多整理四篇网页。')
+        page=load_article(b.get('url'))
+        title=field(b.get('title',''),200).strip() or page['title']
+        if title:yield extract.para(title,'h2')
+        yield from page['blocks']
+        source=page.get('author') or urlsplit(page['link']).hostname
+        yield extract.para('来源 · '+source,'caption',page['link'])
 
 def manage(root,mode,payload):
     doc=json.loads(payload)
@@ -82,8 +112,31 @@ def manage(root,mode,payload):
     mobile=bool(re.fullmatch(r'm\d+',ident))
     outfile=folder/(ident+'.json')
     item=None
-    staged={}
-    if mode=='保存创作':
+    if mode not in ('保存创作','撤下内容'):raise ValueError('未知操作。')
+    if mode=='保存创作' and doc.get('coverOnly') is True:
+        if not old:raise ValueError('请先选择已发布的帖子。')
+        item=dict(old,edition=stamp)
+        if not old.get('blocks') and old['type']=='share' and not old.get('media'):
+            item['media']=[u for u in [old.get('cover'),*old.get('gallery',[])] if u and u not in ('coast.png','dusk.png','night.png')]
+        choose_cover(item,doc)
+    elif mode=='保存创作' and doc.get('completeShare') is True:
+        if not old or old.get('type')!='share' or not old.get('link') or old.get('blocks'):
+            raise ValueError('仅可补全尚未整理正文的旧分享。')
+        data=load_article(old['link'])
+        if platform(old['link'])!='网页' and platform(old['link'])!=platform(data['link']):
+            raise ValueError('原网页跳到了其他平台。')
+        item=dict(old,edition=stamp)
+        # Retain the original author's note and all previous text, without duplicate paragraphs.
+        previous=[]
+        if old.get('summary'):previous.append(old['summary'].strip())
+        for p in old.get('body','').split('\n\n'):
+            p=p.strip()
+            if not p or p in previous or p in data['body'] or p.startswith('[原帖中的媒体链接]('):continue
+            previous.append(p)
+        item['blocks']=[extract.para(p,'quote') for p in previous]+data['blocks']
+        item['body']=extract.plain(item['blocks']) or item['title']
+        if item.get('coverMode')!='custom':choose_cover(item,{'coverMode':'auto'})
+    elif mode=='保存创作':
         kind=doc.get('type')
         if (old and kind!=old['type']) or (not old and kind not in ('post','work')):raise ValueError('类型错误。')
         title=field(doc.get('title'),100).strip()
@@ -91,23 +144,10 @@ def manage(root,mode,payload):
         if not title:raise ValueError('标题不能为空。')
         data=doc.get('blocks')
         if not isinstance(data,list) or not 1<=len(data)<=600:raise ValueError('正文需要 1 至 600 个段落。')
-        cache={}
-        def picture(url):
-            url=resource(url,True)
-            if '://' not in url:return url
-            if url not in cache:
-                if len(cache)>=18:raise ValueError('图片最多 18 张，请分篇发布。')
-                try:buf=store_image(url)
-                except Exception:buf=None
-                if buf:
-                    name=f'{ident}-{stamp}-{len(cache)}.webp'
-                    staged[name]=buf
-                    cache[url]=name
-                else:cache[url]=url
-            return cache[url]
         blocks=[]
         words=[]
-        for b in data:
+        for b in expand(data):
+            if len(blocks)>=1400:raise ValueError('内容过长。')
             k=b['kind']
             block={'kind':k}
             if k in ('p','h2','h3','li','quote','caption','code'):
@@ -122,26 +162,23 @@ def manage(root,mode,payload):
                 words.append(''.join(r['t'] for r in runs))
             elif k in ('image','video','audio','file','link'):
                 block['title']=field(b.get('title',''),200)
-                block['url']=picture(b['url']) if k=='image' else resource(b['url'])
+                block['url']=resource(b['url'],k=='image')
                 words.append(block['title'])
             elif k!='hr':raise ValueError('不支持的段落类型。')
             blocks.append(block)
         text='\n\n'.join(words).strip()
         now=datetime.now(timezone(timedelta(hours=8))).date().isoformat()
-        cover=doc.get('cover','')
-        if cover in ('desk','palette') and old and old.get('cover')==cover:pass
-        elif cover:cover=picture(cover)
-        else:cover=next((b['url'] for b in blocks if b['kind']=='image' and '://' not in b['url']),'coast.png' if kind=='post' else 'dusk.png')
-        if '://' in cover:cover='coast.png'
         item=dict(old or {})
+        item.pop('gallery',None)
+        item.pop('media',None)
         item.update(id=ident,type=kind,edition=stamp,date=item.get('date',now),title=title,tag=tag,
                     summary=field(doc.get('summary',''),160).strip() or (text or title)[:120],
-                    cover=cover,body=text or title,blocks=blocks)
+                    body=text or title,blocks=blocks)
+        choose_cover(item,doc)
         if doc.get('link'):item['link']=resource(doc['link'])
         else:item.pop('link',None)
         if not old and any(x['type']==kind and x['title']==title and x.get('body')==item['body'] for x in catalog(root)):
             raise ValueError('相同内容已经发布。')
-    for name,buf in staged.items():(folder/name).write_bytes(buf)
     if mobile:
         if item is None:outfile.unlink()
         else:outfile.write_text(json.dumps(item,ensure_ascii=False,indent=2)+'\n',encoding='utf8')
@@ -151,7 +188,7 @@ def manage(root,mode,payload):
         (folder/'changes.json').write_text(json.dumps(edits,ensure_ascii=False,indent=2)+'\n',encoding='utf8')
     referenced=set()
     for x in catalog(root):
-        referenced.update([x.get('cover'),*x.get('gallery',[]),*(b.get('url') for b in x.get('blocks',[]))])
+        referenced.update([x.get('cover'),*x.get('media',[]),*x.get('gallery',[]),*(b.get('url') for b in x.get('blocks',[]))])
     for path in folder.glob(ident+'-*.webp'):
         if path.name not in referenced:path.unlink()
 
@@ -159,7 +196,7 @@ def manage(root,mode,payload):
 def key(url):
     return extract.clean_link(url).rstrip('/')
 
-def update(root,mode,raw='',note='',title='',tag='',full=False):
+def update(root,mode,raw='',note='',title='',tag='',full=True,entry=''):
     if mode=='仅部署':return
     url=address(raw)
     clean=extract.clean_link(url)
@@ -177,45 +214,33 @@ def update(root,mode,raw='',note='',title='',tag='',full=False):
     note=note.strip()
     title=title.strip()
     if len(note)>3000 or len(title)>100 or len(tag)>12:raise ValueError('推荐语最多 3000 字，标题最多 100 字，分类最多 12 字。')
-    try:
-        extract.validate(url)
-    except ValueError:raise ValueError('只能分享公开网址。') from None
-    except OSError:pass
-    try:
-        data=extract.collect(url)
-        if platform(url)!='网页' and platform(data['link'])!=platform(url):
-            data={}
-    except Exception:
-        data={}
-    link=data.get('link') or clean
+    data=load_article(clean)
+    link=resource(data.get('link') or clean)
+    if platform(url)!='网页' and platform(link)!=platform(url):
+        raise ValueError('来源跳到了其他平台，请核对最终公开链接。')
     if any({key(clean),key(link)} & {key(x['link']),key(x.get('source',x['link']))} for x in catalog(root) if x.get('type')=='share' and x.get('link')):
         raise ValueError('这条链接已分享过。')
     name=platform(link)
     hint=re.search('【([^】]{2,100})】',raw)
-    heading=title or data.get('title') or (hint[1] if hint else '') or (note.splitlines()[0][:55] if note else '')
-    if not heading:raise ValueError('未读到公开标题，请填写标题或推荐语再试。')
+    heading=title or (hint[1] if hint else '') or data.get('title') or (data.get('body') or note).split('\n',1)[0][:65]
+    if not heading:raise ValueError('未读到公开标题，请填写标题再试。')
     desc=(data.get('summary') or '').strip()
-    copied=(data.get('body') or '').strip() if full else desc
-    body='\n\n'.join(dict.fromkeys(s for s in (note,copied) if s)) or heading
+    blocks=data['blocks']
+    if not full and not (extract.media_kind(link) or extract.provider(link)):
+        raise ValueError('请在新版创作台确认分享正文，或将摘录直接粘贴到文章。')
+    if note and note!=data.get('body'):blocks=[extract.para(note,'quote')]+blocks
     ident='m'+str(time.time_ns())
     stamp=datetime.now(timezone(timedelta(hours=8))).date().isoformat()
-    item=dict(id=ident,type='share',date=stamp,title=heading,link=link,platform=name,
+    item=dict(id=ident,type='share',edition=ident[1:],date=stamp,title=heading,link=link,platform=name,
               author=data.get('author') or urlsplit(link).hostname,tag=tag.strip() or '分享',
-              summary=(note or desc or heading)[:150],body=body,cover='coast.png')
+              summary=(note or desc or heading)[:150],body=extract.plain(blocks) or heading,blocks=blocks)
     if clean!=link:item['source']=clean
-    images={}
-    for src in data.get('images',[])[:9 if full else 2]:
-        try:buf=store_image(src)
-        except Exception:continue
-        if buf in images.values():continue
-        images[f'{ident}-{len(images)}.webp']=buf
-        if not full:break
-    if images:item['cover']=next(iter(images))
-    if len(images)>1:item['gallery']=list(images)[1:]
+    options=json.loads(entry) if entry else {}
+    if not isinstance(options,dict):raise ValueError('封面设置无效。')
+    choose_cover(item,options)
     directory.mkdir(exist_ok=True)
-    for filename,buf in images.items():(directory/filename).write_bytes(buf)
     (directory/(ident+'.json')).write_text(json.dumps(item,ensure_ascii=False,indent=2)+'\n',encoding='utf8')
-    print('新增一条分享。', '已保存配图。' if images else '使用站内封面。')
+    print('已发布整理后的内容，外部媒体仅引用源地址。')
 
 def build(root):
     site=root/'www'
@@ -224,15 +249,21 @@ def build(root):
     mobile=catalog(root)
     for x in mobile:
         x.pop('source',None)
-        for img in [x['cover'],*x.get('gallery',[]),*(b['url'] for b in x.get('blocks',[]) if b['kind']=='image')]:
+        for img in [x.get('cover',''),*x.get('media',[]),*x.get('gallery',[]),*(b['url'] for b in x.get('blocks',[]) if b['kind']=='image')]:
             if re.fullmatch(r'[A-Za-z0-9_-]+-[0-9]+\.webp',img) and (root/'shares'/img).is_file():shutil.copyfile(root/'shares'/img,site/img)
     (site/'content.js').write_text('window.BLOG = '+json.dumps(mobile,ensure_ascii=False,indent=2)+';\n',encoding='utf8')
+
+    version=hashlib.sha256((site/'content.js').read_bytes()).hexdigest()[:16]
+    for path in [site/'index.html',site/'send'/'index.html']:
+        html=path.read_text(encoding='utf8')
+        html=re.sub(r'content\.js(?:\?v=[\w-]+)?(?=")',f'content.js?v={version}',html)
+        path.write_text(html,encoding='utf8')
 
 if __name__=='__main__':
     try:
         inputs=json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text(encoding='utf8'))['inputs']
         if inputs['mode'] in ('保存创作','撤下内容'):
             manage(ROOT,inputs['mode'],inputs.get('entry',''))
-        else:update(ROOT,inputs['mode'],inputs.get('link') or '',inputs.get('note') or '',inputs.get('headline') or '',inputs.get('category') or '',str(inputs.get('full')).lower()=='true')
+        else:update(ROOT,inputs['mode'],inputs.get('link') or '',inputs.get('note') or '',inputs.get('headline') or '',inputs.get('category') or '',str(inputs.get('full',True)).lower()=='true',inputs.get('entry') or '')
         build(ROOT)
     except ValueError as exc:sys.exit(str(exc))

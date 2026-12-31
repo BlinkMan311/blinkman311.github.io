@@ -1,0 +1,102 @@
+"""Offline checks. Use python -B tools/test_site.py. No publications or HTTP."""
+from pathlib import Path
+import json, tempfile, unittest, shutil
+from unittest.mock import patch
+import mobile, extract
+
+ARTICLE='''<html><head><title>示例文章</title><meta property="og:image" content="https://not-a-cover.example.org/logo.png"></head><body>
+<nav>navigation</nav><article><h1>示例文章</h1><p>A <b>bold</b> <a href="../demo">reference</a></p>
+<img data-src="//cdn.example.org/photo.jpg"><blockquote>Second</blockquote><p><video><source src="/film.mp4"></video></p>
+<iframe src="https://other.example.org/untrusted"></iframe><script>ignored</script><p>Final paragraph</p></article></body></html>'''
+LINK='https://example.org/article/1'
+PIC='https://cdn.example.org/photo.jpg'
+CUSTOM='https://cdn.example.org/custom.jpg'
+
+class Website(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name)
+        shutil.copytree(mobile.ROOT/'public',self.root/'public')
+        (self.root/'shares').mkdir()
+    def save(self,**options):
+        args={'type':'work','title':'Sample','blocks':[extract.para('Text')],**options}
+        mobile.manage(self.root,'保存创作',json.dumps(args))
+        return mobile.cards(self.root)[0]
+    def test_cover_and_stale_edit(self):
+        with patch.object(extract,'fetch',side_effect=AssertionError):
+            x=self.save()
+            self.assertEqual(x['cover'],'')
+            items=[dict(kind='video',url='https://cdn.example.org/demo.mp4'),dict(kind='image',url=PIC)]
+            original=x
+            x=self.save(id=x['id'],edition=x['edition'],blocks=items)
+            self.assertEqual(x['cover'],PIC)
+            with self.assertRaises(ValueError):self.save(id=x['id'],edition=original['edition'],coverOnly=True,cover=CUSTOM)
+            changed=self.save(id=x['id'],edition=x['edition'],coverOnly=True,cover=CUSTOM)
+            self.assertEqual(changed['cover'],CUSTOM)
+            for key in ('id','date','blocks','title','body'):
+                self.assertEqual(changed[key],x[key])
+            restored=self.save(id=x['id'],edition=changed['edition'],coverOnly=True,coverMode='auto')
+            self.assertEqual(restored['cover'],PIC)
+            self.assertFalse(list((self.root/'shares').glob('*.webp')))
+    def test_structure(self):
+        data=extract.parse(ARTICLE,LINK)
+        self.assertEqual([b['kind'] for b in data['blocks']],['p','image','quote','video','p'])
+        self.assertEqual(data['images'],[PIC])
+        self.assertEqual(data['blocks'][0]['runs'][-1]['href'],'https://example.org/demo')
+        self.assertIn('Final paragraph',data['body'])
+        self.assertNotIn('navigation',data['body'])
+        self.assertNotIn('untrusted',str(data))
+    def test_public_wechat(self):
+        root='<div id="js_content" style="visibility:hidden;opacity:0"><p>Prefix</p><img data-src="'+PIC+'"><p>End</p></div>'
+        self.assertEqual(extract.parse(root,'https://mp.weixin.qq.com/s/example')['body'],'Prefix\n\nEnd')
+    def test_article_and_no_mirror(self):
+        with patch.object(extract,'fetch',return_value=(LINK,ARTICLE.encode(),'text/html')) as get:
+            mobile.update(self.root,'分享',LINK,full=True)
+            x=mobile.cards(self.root)[0]
+            self.assertEqual(get.call_count,1)
+            self.assertIn('Final paragraph',x['body'])
+            self.assertEqual(x['cover'],PIC)
+            self.assertEqual(len(list((self.root/'shares').iterdir())),1)
+            with self.assertRaises(ValueError):mobile.update(self.root,'分享',LINK,full=True)
+            y=self.save(blocks=[dict(kind='import',url=LINK)])
+            self.assertEqual(y['cover'],PIC)
+            self.assertIn('Final paragraph',y['body'])
+            mobile.build(self.root)
+            self.assertNotIn('draft:',(self.root/'www/content.js').read_text(encoding='utf8'))
+    def test_complete_original(self):
+        p=self.root/'shares'/'m1234567890123456789.json'
+        original=dict(id=p.stem,type='share',date='2026-12-01',link=LINK,title='Original',summary='Note',body='My note',cover='dusk.png')
+        p.write_text(json.dumps(original),encoding='utf8')
+        with patch.object(extract,'fetch',return_value=(LINK,ARTICLE.encode(),'text/html')):
+            x=self.save(id=p.stem,edition='',completeShare=True)
+        self.assertEqual(x['id'],p.stem)
+        self.assertIn('My note',x['body'])
+        self.assertIn('Final paragraph',x['body'])
+        self.assertEqual(x['cover'],PIC)
+        self.assertEqual(x['date'],original['date'])
+    def test_video_and_direct(self):
+        with patch.object(extract,'fetch',side_effect=AssertionError):
+            mobile.update(self.root,'分享','https://example.org/film.mp4',full=True)
+            x=mobile.cards(self.root)[0]
+            self.assertEqual(x['cover'],'')
+            self.assertEqual(x['blocks'][0]['kind'],'video')
+            mobile.update(self.root,'分享',PIC,entry=json.dumps({'cover':CUSTOM}))
+            self.assertEqual(mobile.cards(self.root)[0]['cover'],CUSTOM)
+    def test_unavailable(self):
+        with patch.object(extract,'fetch',return_value=(LINK,b'<title>page</title><meta name="description" content="teaser">','text/html')):
+            with self.assertRaises(ValueError):mobile.update(self.root,'分享',LINK,full=True)
+            self.assertFalse(mobile.cards(self.root))
+    def test_non_public(self):
+        for u in ('javascript:alert(1)','http://127.0.0.1/a','http://intranet.local/','https://example.org/?access_token=x','https://abc@example.org'):
+            with self.assertRaises(ValueError):mobile.resource(u)
+        self.assertFalse(extract.provider('https://video.bilibili.com.example.org/video/BV1F5Nc6nEgY'))
+        self.assertTrue(extract.provider('https://www.bilibili.com/video/BV1F5Nc6nEgY/'))
+    def test_no_truncated_copy(self):
+        body=''.join(f'<p>Paragraph number {i} and its words</p>' for i in range(960))
+        x=extract.parse('<article>'+body+'</article>',LINK)
+        self.assertTrue(extract.readable(x))
+        self.assertEqual(len(x['blocks']),960)
+        self.assertIn('959 and its words',x['body'])
+
+if __name__=='__main__':unittest.main()
