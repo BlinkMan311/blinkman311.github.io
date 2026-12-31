@@ -1,33 +1,33 @@
 {
   "id": "m1798722481567594654",
   "type": "work",
-  "edition": "1798722481567594654",
+  "edition": "1798724574852731000",
   "date": "2026-12-31",
   "title": "超重助推的3D打印模型！",
   "tag": "日常",
   "summary": "耗时接近一周完成了超重助推的3D打印模型",
-  "cover": "dusk.png",
+  "cover": "https://qwoxddbxdpdrgxojjggq.supabase.co/storage/v1/object/public/blinkman-media/attachments/84aad2f5-ba59-489b-bd45-31452b19c3db.jpg",
   "body": "给你看大火箭！\n\n全景\n\n发动机舱\n\n栅格舵细节\n\n感谢X博主@kevin47959的开源。\n\n感谢老婆的理解和支持。\n\n感谢西北工业大学RBCC团队的硬件支持。\n\n感谢马斯克开源。马圣牛逼🫡",
   "blocks": [
     {
       "kind": "image",
       "title": "给你看大火箭！",
-      "url": "https://qwoxddbxdpdrgxojjggq.supabase.co/storage/v1/object/public/blinkman-media/attachments/4e5a3f99-46f5-4530-84d1-f29bd5446de3.heic"
+      "url": "https://qwoxddbxdpdrgxojjggq.supabase.co/storage/v1/object/public/blinkman-media/attachments/84aad2f5-ba59-489b-bd45-31452b19c3db.jpg"
     },
     {
       "kind": "image",
       "title": "全景",
-      "url": "https://qwoxddbxdpdrgxojjggq.supabase.co/storage/v1/object/public/blinkman-media/attachments/773d54da-0746-4803-a748-b05f68e57dd2.heic"
+      "url": "https://qwoxddbxdpdrgxojjggq.supabase.co/storage/v1/object/public/blinkman-media/attachments/c28d2538-c513-4810-ad62-fe4a6a3de30e.jpg"
     },
     {
       "kind": "image",
       "title": "发动机舱",
-      "url": "https://qwoxddbxdpdrgxojjggq.supabase.co/storage/v1/object/public/blinkman-media/attachments/2995a67b-a315-4fff-ac09-4681670609ed.heic"
+      "url": "https://qwoxddbxdpdrgxojjggq.supabase.co/storage/v1/object/public/blinkman-media/attachments/3a9efeed-3c33-46e2-bc80-af804e5fec7a.jpg"
     },
     {
       "kind": "image",
       "title": "栅格舵细节",
-      "url": "https://qwoxddbxdpdrgxojjggq.supabase.co/storage/v1/object/public/blinkman-media/attachments/13d258a0-a1be-40dc-87f3-9ff41ae7973b.heic"
+      "url": "https://qwoxddbxdpdrgxojjggq.supabase.co/storage/v1/object/public/blinkman-media/attachments/51ac3cd5-506b-4bcb-94bf-39d5abb14d5b.jpg"
     },
     {
       "kind": "p",
@@ -65,5 +65,6 @@
         }
       ]
     }
-  ]
+  ],
+  "coverMode": "auto"
 }
