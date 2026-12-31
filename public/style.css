@@ -300,7 +300,7 @@ html[data-effect=detail]::view-transition-new(cover){height:100%;object-fit:cove
 #results .result>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #results small{color:var(--soft);font-size:12px;display:block}
 #results p{padding:24px;color:var(--muted)}
-#results .jumps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:3px 8px}
+#results .jumps{display:grid;grid-template-columns:repeat(auto-fit,minmax(81px,1fr));gap:6px;padding:3px 8px}
 #results .jump{justify-content:center;background:var(--rail);font-size:14px;gap:7px;padding:5px}
 #results .jump svg{width:17px;color:var(--accent)}
 #results :is(.jump,.command,.result):is(:hover,:focus-visible),#search form button:hover{background:var(--active);color:var(--accent)}

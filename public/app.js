@@ -66,6 +66,7 @@ const shapes={
   palette:'<path d="M12 3a9 9 0 1 0 0 18c3 0-1-5 3-5h2c6 0 5-13-5-13Z"/><path stroke-width="3" d="M7 12h.1M10 8h.1M15 8h.1M17 12h.1"/>',
   compose:'<path d="M12 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M17 4l3 3M10 14l1-4 8-8 3 3-8 8-4 1Z"/>',
   home:'<path d="M5 4h14a2 2 0 0 1 2 2v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a2 2 0 0 1 2-2Z"/><path d="M3 14h5l2 3h4l2-3h5M8 8h8"/>',
+  shares:'<path d="M10 13.8a4.6 4.6 0 0 0 6.7-.2l3.1-3.1a4.6 4.6 0 0 0-6.5-6.5l-1.9 1.9M14 10.2a4.6 4.6 0 0 0-6.7.2l-3.1 3.1a4.6 4.6 0 0 0 6.5 6.5l1.9-1.9"/>',
   posts:'<path d="M12 6C9 4 6 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1Zm0 0v14"/>',
   works:'<path d="M3 7V5q0-1 1-1h6l2 3h8q1 0 1 1v10q0 2-2 2H5q-2 0-2-2Z"/><path d="M3 10h18"/>',
   about:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-9 16-9 16 0"/>',
@@ -91,7 +92,7 @@ let chosen=3, saved=new Set(),limit=12,layout=read('blinkLayout','grid')==='list
 let theme=read('blinkTheme','auto'),order=read('blinkOrder','new'),filter='',route='',item,toastTimer
 try{saved=new Set(JSON.parse(read('blinkStars','[]')))}catch{}
 const sources=[...new Set(shares.map(x=>x.platform))].sort((a,b)=>['X','哔哩哔哩','微信公众号'].indexOf(a)-['X','哔哩哔哩','微信公众号'].indexOf(b))
-const navs={home:'首页',posts:'文章',works:'作品',stars:'收藏',about:'关于'}
+const navs={home:'首页',shares:'分享',posts:'文章',works:'作品',stars:'收藏',about:'关于'}
 const countSaved=()=>blog.filter(x=>saved.has(x.id)).length
 const dateScene=()=>{const h=new Date().getHours();return h<6||h>=19?2:h>=17?1:0}
 const clockEpoch=Math.floor(Date.now()/60000)*60
@@ -170,7 +171,7 @@ function card(x){
   </div>
  </article>`
 }
-const groupTitle=()=>route==='stars'?'我的收藏':filter||'全部动态'
+const groupTitle=()=>route==='stars'?'我的收藏':route==='shares'?'全部分享':filter||'全部动态'
 function feed(){
  const empty=route==='stars'?'收藏过的内容会出现在这里，保存在当前浏览器。':'这里还没有内容。'
  return `<section class="feed${route==='home'?' landing':''}">
@@ -184,7 +185,8 @@ function feed(){
  <button id="more" hidden>加载更多</button></section>`
 }
 function populate(animate=false){
- const a=blog.filter(x=>route==='stars'?saved.has(x.id):!filter||x.platform===filter)
+ const a=route==='stars'?blog.filter(x=>saved.has(x.id)):route==='shares'||filter?
+  shares.filter(x=>!filter||x.platform===filter):blog.slice()
  if(order==='old')a.reverse()
  const cards=$('#cards')
  $('#count').textContent=a.length
@@ -207,7 +209,7 @@ function collection(name,items){
 function detail(x){
 if(!x)return '<h1>没有找到这一页</h1><a class="back" href="#home">返回首页</a>'
 let w=x.type==='work',clock=x.id==='clock',tool=clock||x.id==='palette',s=x.type==='share'
-const back='<a class="back" href="'+esc(returnTo)+'">返回'+(returnTo==='#works'?'作品列表':returnTo==='#posts'?'文章列表':returnTo==='#stars'?'我的收藏':'首页')+'</a>'
+const back='<a class="back" href="'+esc(returnTo)+'">返回'+(returnTo==='#works'?'作品列表':returnTo==='#posts'?'文章列表':returnTo==='#shares'?'分享列表':returnTo==='#stars'?'我的收藏':'首页')+'</a>'
 if(!tool&&!s){
 
  return '<div class="bm-reading-top">'+back+star(x)+'</div>'+BlinkStory.page(x)+'<button id="progress" title="回到顶部" aria-label="回到顶部"><span></span></button>'
@@ -231,11 +233,11 @@ function render(){
  let key,id
  try{[key,id]=location.hash.slice(1).split('/').map(decodeURIComponent)}catch{}
  if(key==='page')key='home'
- if(['home','source','stars','posts','works'].includes(route)&&key==='item'){
+ if(['home','shares','source','stars','posts','works'].includes(route)&&key==='item'){
   position=scrollY
   returnTo=route==='source'?'#source/'+encodeURIComponent(filter):'#'+route
  }
- if(key==='item'&&!['home','source','stars','posts','works','item'].includes(route)){position=0;returnTo='#home'}
+ if(key==='item'&&!['home','shares','source','stars','posts','works','item'].includes(route)){position=0;returnTo='#home'}
  if(!restore&&key!=='item')limit=12
  if(document.body.classList.contains('drawer'))setDrawer(false)
  route=key==='source'&&sources.includes(id)?'source':Object.hasOwn(navs,key)||key==='item'?key:'home'
@@ -248,7 +250,7 @@ function render(){
   else a.removeAttribute('aria-current')
  })
  $('#nStars').textContent=countSaved()||''
- const isFeed=['home','source','stars'].includes(route)
+ const isFeed=['home','shares','source','stars'].includes(route)
  chosen=item?.id==='clock'?3:0
  page.innerHTML=isFeed?feed():route==='posts'?collection('文章',posts):route==='works'?collection('作品',works):route==='about'?
  `<article class="about"><img src="cat.svg" alt=""><h1>你好，我是 Blinkman。</h1><p>我喜欢在网上闲逛，把值得再看一眼的东西收进这里。点开分享，可以读到我的摘记，也可以沿着原文链接找到作者。</p><p>有时我也写文章，做一些小作品。侧栏里的海岸时钟就来自这里，它会跟着你当地的时间，从白天走到夜里。</p><a class="action" href="#posts">读文章 ${glyph('arrow')}</a> <a class="action" href="#works">看作品 ${glyph('arrow')}</a></article>`:
@@ -420,7 +422,7 @@ function search(){
   const el=href?'a':'button'
   return '<'+el+' class="command" '+(href?'href="'+href+'"':'data-switch="'+k+'"')+'><i>'+glyph(k)+'</i>'+label+glyph('arrow')+'</'+el+'>'
  }).join('')
- const jumps=['home','posts','works','about'].filter(k=>match(navs[k])).map(k=>'<a class="jump" href="#'+k+'">'+glyph(k)+navs[k]+'</a>').join('')
+ const jumps=['home','shares','posts','works','about'].filter(k=>match(navs[k])).map(k=>'<a class="jump" href="#'+k+'">'+glyph(k)+navs[k]+'</a>').join('')
  const rank=x=>x.title.toLowerCase()===q?0:match(x.title)?1:2
  const hits=q?blog.filter((x,i)=>match(searchText[i])).sort((a,b)=>rank(a)-rank(b)):[]
  const historyRows=q?'':recent.map(id=>row(blog.find(x=>x.id===id))).join('')
