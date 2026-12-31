@@ -9,24 +9,27 @@
 <meta name="description" content="Blinkman 的灵感收集簿，分享值得再看一眼的东西，也写文章，做些小作品。">
 <link rel="icon" href="cat.svg?v=royal1">
 <link rel="stylesheet" href="story.css?v=royal1">
-<link rel="stylesheet" href="style.css?v=royal1">
+<link rel="stylesheet" href="style.css?v=blink2">
 <script src="content.js" defer></script>
 <script src="story.js?v=1" defer></script>
-<script src="app.js?v=journal1" defer></script>
+<script src="app.js?v=blink2" defer></script>
+<link rel="stylesheet" href="palette.css?v=1">
+<script defer src="palette.js?v=1"></script>
 </head>
 <body>
-<!-- Keep the ink drawing intact and map its warm highlights to royal blue. -->
-<svg class="theme-filter" aria-hidden="true" width="0" height="0" focusable="false">
-  <filter id="royal-ink" color-interpolation-filters="sRGB">
-    <feColorMatrix type="matrix" values="0 0 1 0 0   0 .72 .28 0 0   .88 .12 0 0 0   0 0 0 1 0"/>
-  </filter>
-</svg>
+<template id="mascot"><svg class="mascot" aria-hidden="true" viewBox="0 0 52 48" xmlns="http://www.w3.org/2000/svg"><path fill="#1D4ED8" stroke="#1D4ED8" stroke-width="3" stroke-linejoin="round" d="M6 22 7 4Q8 2 21 13Q26 12 31 13Q43 2 44 4L46 21Q58 44 26 45Q-4 45 6 22"/><g class="eyes"><g fill="#FFFFFF"><ellipse cx="18" cy="27" rx="6" ry="7"/><ellipse cx="35" cy="27" rx="6" ry="7"/></g><path stroke="#102865" stroke-width="3" stroke-linecap="round" d="M19 25v4m17-4v4"/></g><path stroke="#fff" fill="none" stroke-width="1.6" stroke-linecap="round" d="M23 36q3 3 4-1 1 4 4 1"/></svg></template>
 <a href="#page" class="skip">跳到正文</a>
 <header class="mobile">
 <button id="openNav" aria-label="打开导航" aria-controls="rail" aria-expanded="false" data-glyph="menu"></button>
 <a href="#home" class="brand"><img src="cat.svg" alt="">Blinkman</a>
 <button data-find aria-label="搜索" data-glyph="search"></button>
-<button data-night aria-label="切换明暗模式"></button>
+<button data-night aria-label="切换明暗模式">
+ <svg class="sky" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+  <mask id="crescent"><rect width="24" height="24" fill="white"/><circle class="shadow" cx="17" cy="7" r="8" fill="black"/></mask>
+  <circle class="orb" cx="12" cy="12" r="9" mask="url(#crescent)"/>
+  <path class="rays" fill="none" stroke="currentColor" stroke-linecap="round" d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+ </svg>
+</button>
 </header>
 <div id="shade" hidden></div>
 <aside id="rail" aria-label="侧栏">
@@ -34,8 +37,8 @@
     <a href="#home" class="brand"><img src="cat.svg" alt="">Blinkman</a>
     <button id="collapse" aria-label="收起侧栏" title="收起侧栏" data-glyph="panel"></button>
   </div>
-  <button id="find" data-find aria-label="搜索全站" title="搜索全站">
-    <i data-glyph="search"></i><span>搜索</span><kbd>/</kbd>
+  <button id="find" data-find aria-label="搜索全站" title="搜索全站（Ctrl + K 或 /）" aria-keyshortcuts="Control+k Meta+k /">
+    <i data-glyph="search"></i><span>搜索</span><kbd>Ctrl K</kbd>
   </button>
   <div class="rail-scroll">
     <nav id="mainNav" aria-label="主导航"></nav>
@@ -43,21 +46,23 @@
     <nav id="sources" aria-label="按来源筛选"></nav>
   </div>
   <div class="rail-end">
-    <a id="live" href="#item/clock" title="打开海岸时钟" aria-label="打开海岸时钟" hidden><strong class="time"></strong><span id="today"></span><i class="ticks" aria-hidden="true"></i></a>
+    <a id="live" href="#item/clock" title="打开海岸时钟" aria-label="打开海岸时钟" hidden><strong class="time"></strong><span id="today"></span><i class="dial" aria-hidden="true"><b></b><b></b><b></b></i><i class="ticks" aria-hidden="true"></i></a>
+    <div class="appearance"><div class="colors" role="group" aria-label="主题配色"><button type="button" data-color="royal" title="皇家蓝与白色" aria-label="皇家蓝与白色"></button><button type="button" data-color="hot" title="热红与柔米色" aria-label="热红与柔米色"></button></div>
     <div class="themes" aria-label="外观">
       <button data-theme="light" title="浅色" aria-label="浅色" data-glyph="sun"></button>
       <button data-theme="auto" title="跟随系统" aria-label="跟随系统" data-glyph="auto"></button>
       <button data-theme="dark" title="深色" aria-label="深色" data-glyph="moon"></button>
-    </div>
+    </div></div>
   </div>
 </aside>
 <div id="body">
 <main id="page" tabindex="-1"><noscript>请启用 JavaScript 查看文章和作品。</noscript></main>
 <footer><span>© Blinkman</span><button data-top>回到顶部 <i data-glyph="up"></i></button></footer>
 </div>
-<dialog id="search" aria-label="搜索分享、文章和作品">
-  <form method="dialog"><i data-glyph="search"></i><input type="search" id="term" placeholder="搜索分享、文章和作品" autocomplete="off" aria-label="搜索关键词"><button aria-label="关闭搜索" data-glyph="close"></button></form>
+<dialog id="search" aria-label="全站搜索与快捷操作">
+  <form method="dialog"><i data-glyph="search"></i><input type="search" id="term" placeholder="搜索内容或快捷操作…" enterkeyhint="search" autofocus autocomplete="off" aria-label="搜索关键词"><button aria-label="关闭搜索" data-glyph="close"></button></form>
   <div id="results"></div>
+  <div class="keytips" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd>选择<kbd>↵</kbd>打开<kbd>Esc</kbd>关闭</div>
 </dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 </body>

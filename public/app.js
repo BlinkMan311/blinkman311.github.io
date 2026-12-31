@@ -43,6 +43,8 @@ const prose=x=>'<div class="prose">'+x.body.trim().split(/\n\s*\n/).map(p=>{cons
 const cover=x=>valid(x.cover)?`<img decoding="async" loading="lazy" src="${x.cover}" alt="${esc(x.title)}">`:thumb(x)
 
 const shapes={
+  palette:'<path d="M12 3a9 9 0 1 0 0 18c3 0-1-5 3-5h2c6 0 5-13-5-13Z"/><path stroke-width="3" d="M7 12h.1M10 8h.1M15 8h.1M17 12h.1"/>',
+  compose:'<path d="M12 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M17 4l3 3M10 14l1-4 8-8 3 3-8 8-4 1Z"/>',
   home:'<path d="M5 4h14a2 2 0 0 1 2 2v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a2 2 0 0 1 2-2Z"/><path d="M3 14h5l2 3h4l2-3h5M8 8h8"/>',
   posts:'<path d="M12 6C9 4 6 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1Zm0 0v14"/>',
   works:'<path d="M3 7V5q0-1 1-1h6l2 3h8q1 0 1 1v10q0 2-2 2H5q-2 0-2-2Z"/><path d="M3 10h18"/>',
@@ -72,11 +74,18 @@ const sources=[...new Set(shares.map(x=>x.platform))].sort((a,b)=>['X','哔哩�
 const navs={home:'分享',posts:'文章',works:'作品',stars:'收藏',about:'关于'}
 const countSaved=()=>shares.filter(x=>saved.has(x.id)).length
 const dateScene=()=>{const h=new Date().getHours();return h<6||h>=19?2:h>=17?1:0}
+const clockEpoch=Math.floor(Date.now()/60000)*60
 function tick(){
  const now=new Date(),tm=now.toTimeString().slice(0,8)
  all('.time').forEach(el=>el.textContent=tm)
  const k=dateScene(),l=$('#live')
- if(!l.hidden)l.style.setProperty('--sec',((now.getSeconds()+1)/60*100)+'%')
+ if(!l.hidden){
+  const sec=now.getSeconds(),mins=now.getMinutes()+sec/60
+  l.style.setProperty('--sec',((sec+1)/60*100)+'%')
+  l.style.setProperty('--hour',((now.getHours()%12+mins/60)*30)+'deg')
+  l.style.setProperty('--minute',mins*6+'deg')
+  l.style.setProperty('--second',(Math.floor(now.getTime()/1000)-clockEpoch)*6+'deg')
+ }
  if(!l.hidden&&(l.dataset.time!==String(k)||tm==='00:00:00')){
   l.style.backgroundImage='url('+backgrounds[k]+')';l.dataset.time=k
   $('#today').textContent=now.toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'short'})
@@ -87,16 +96,7 @@ function applyTheme(){
  const dark=theme==='dark'||(theme==='auto'&&night.matches)
  document.body.classList.toggle('dark',dark)
  all('[data-theme]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.theme===theme))
- $('[data-night]').innerHTML=glyph(dark?'sun':'moon')
- const art=$('.illustration')
- if(art){
-  const src=dark?'midnight.webp':'journal.webp'
-  if(art.getAttribute('src')!==src){
-   art.classList.add('switching')
-   art.onload=art.onerror=()=>art.classList.remove('switching')
-   art.src=src
-  }
- }
+ $('[data-night]').setAttribute('aria-label',dark?'切换至浅色模式':'切换至深色模式')
 }
 function showNote(msg){
  clearTimeout(toastTimer);const o=$('#toast')
@@ -119,6 +119,8 @@ function railSize(){
  b.title=mobile.matches?'关闭导航':slim?'展开侧栏':'收起侧栏';b.setAttribute('aria-label',b.title)
 }
 function init(){
+ all('.brand img').forEach(img=>img.replaceWith($('#mascot').content.cloneNode(true)))
+ if(/Mac|iPhone|iPad/.test(navigator.platform))$('#find kbd').textContent='⌘ K'
  all('[data-glyph]').forEach(b=>b.innerHTML=glyph(b.dataset.glyph))
  $('#mainNav').innerHTML=Object.entries(navs).map(([k,n])=>`<a href="#${k}" title="${n}" aria-label="${n}">${glyph(k)}<span>${n}</span>${k==='stars'?'<small id="nStars"></small>':''}</a>`).join('')
  $('#sources').innerHTML=sources.map(s=>`<a href="#source/${encodeURIComponent(s)}" title="${esc(s)}" aria-label="${esc(s)}">${platform(s)}<small>${shares.filter(x=>x.platform===s).length}</small></a>`).join('')
@@ -130,11 +132,10 @@ function init(){
  mobile.onchange=railSize;night.onchange=applyTheme
  railSize();applyTheme();tick();setInterval(tick,1000)
 }
-const hero=()=>`<section class="banner">
-  <div><h1>灵感<span>收集簿<svg viewBox="0 0 150 14" aria-hidden="true"><path d="M3 10 Q55 0 146 6 Q68 5 29 13" /></svg></span></h1>
-  <p>在网上闲逛，把值得再看一眼的东西留在这里。</p></div>
-  <img class="illustration" alt="" fetchpriority="high" src="${document.body.classList.contains('dark')?'midnight':'journal'}.webp">
-</section>`
+const flight=`<svg class="flight" aria-hidden="true" viewBox="0 0 90 30" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round">
+ <path class="trail" d="M2 20C20 30 41 12 30 10S24 35 59 15" stroke-dasharray="2 4"/>
+ <path d="M62 12 86 3 76 25 72 16Z M72 16 86 3"/>
+</svg>`
 const byline=x=>`<div class="byline"><i title="${esc(x.platform)}" aria-label="${esc(x.platform)}">${Object.hasOwn(logos,x.platform)?logos[x.platform]:logos['网页']}</i><span>${esc(x.author||x.platform)}</span><em>·</em><time>${fmt(x)}</time></div>`
 function card(x){
  const play=x.video||x.platform==='哔哩哔哩'
@@ -151,9 +152,9 @@ function card(x){
 const groupTitle=()=>route==='stars'?'我的收藏':filter||'全部分享'
 function feed(){
  const empty=route==='stars'?'收藏过的分享会出现在这里，保存在当前浏览器。':'这里还没有分享。'
- return `${route==='home'?hero():''}<section class="feed">
+ return `<section class="feed${route==='home'?' landing':''}">
  <div class="bar">
- <h2>${esc(groupTitle())}<span id="count" aria-live="polite"></span></h2>
+ <h2>${esc(groupTitle())}<span id="count" aria-live="polite"></span>${route==='home'?flight:''}</h2>
  <div class="sorter">
  <button id="sort" aria-expanded="false" aria-controls="order">${glyph('sort')}<span></span>${glyph('down')}</button>
  <div id="order" hidden><button data-order="new">最新发布${glyph('check')}</button><button data-order="old">最早发布${glyph('check')}</button></div></div>
@@ -166,17 +167,14 @@ function populate(animate=false){
  if(order==='old')a.reverse()
  const cards=$('#cards')
  $('#count').textContent=a.length
- const old=new Map(animate?all('.card').map(c=>[c.dataset.key,c.getBoundingClientRect()]):[])
+ const old=animate?cardPositions():null
  cards.className='cards '+layout
  cards.innerHTML=a.slice(0,limit).map(card).join('')
  $('.empty').hidden=a.length>0;$('#more').hidden=a.length<=limit
  $('#sort span').textContent=order==='old'?'最早发布':'最新发布'
  all('[data-order]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.order===order))
  all('[data-layout]').forEach(b=>b.setAttribute('aria-pressed',layout===b.dataset.layout))
- if(animate&&!reduced.matches)all('.card').forEach(c=>{
-  const prev=old.get(c.dataset.key),next=c.getBoundingClientRect()
-  if(prev)c.animate([{transform:`translate(${prev.left-next.left}px,${prev.top-next.top}px)`,opacity:.35},{transform:'none',opacity:1}],{duration:300,easing:'cubic-bezier(.2,.8,.25,1)'})
- })
+ if(old)rearrange(old)
 }
 const collection=(name,items)=>`<section class="collection"><h1>${name}<sup>${items.length}</sup></h1>${items.map(x=>`<a class="entry" href="${ref(x)}">${thumb(x)}<div>${stamp(x)}<h2>${esc(x.title)}</h2><p>${esc(x.summary)}</p></div>${glyph('arrow')}</a>`).join('')||'<p>还没有发布内容。</p>'}</section>`
 function detail(x){
@@ -192,8 +190,9 @@ return `<a class="back" href="${s?returnTo:w?'#works':'#posts'}">返回${s?'分�
 function progress(){let b=$('#progress');if(!b)return;let d=document.documentElement.scrollHeight-innerHeight,n=Math.min(100,Math.max(0,Math.round(scrollY/Math.max(d,1)*100)));b.hidden=d<60;b.style.setProperty('--angle',n*3.6+'deg');b.firstChild.textContent=n+'%'}
 window.addEventListener('scroll',progress,{passive:true});window.addEventListener('resize',progress);document.addEventListener('load',progress,true)
 
-let returnTo='#home',position=0,restore=false
+let returnTo='#home',position=0,restore=false,inkDrawn=false
 function render(){
+ const old=cardPositions()
  let key,id
  try{[key,id]=location.hash.slice(1).split('/').map(decodeURIComponent)}catch{}
  if(key==='page')key='home'
@@ -201,8 +200,9 @@ function render(){
   position=scrollY
   returnTo=route==='source'?'#source/'+encodeURIComponent(filter):'#'+route
  }
+ if(key==='item'&&!['home','source','stars','item'].includes(route)){position=0;returnTo='#home'}
  if(!restore&&key!=='item')limit=12
- if(key!=='item'&&document.body.classList.contains('drawer'))setDrawer(false)
+ if(document.body.classList.contains('drawer'))setDrawer(false)
  route=key==='source'&&sources.includes(id)?'source':Object.hasOwn(navs,key)||key==='item'?key:'home'
  filter=route==='source'?id:''
  item=route==='item'?blog.find(x=>x.id===id):null
@@ -219,9 +219,14 @@ function render(){
  `<article class="about"><img src="cat.svg" alt=""><h1>你好，我是 Blinkman。</h1><p>我喜欢在网上闲逛，把值得再看一眼的东西收进这里。点开分享，可以读到我的摘记，也可以沿着原文链接找到作者。</p><p>有时我也写文章，做一些小作品。侧栏里的海岸时钟就来自这里，它会跟着你当地的时间，从白天走到夜里。</p><a class="action" href="#posts">读文章 ${glyph('arrow')}</a> <a class="action" href="#works">看作品 ${glyph('arrow')}</a></article>`:
  `<section class="inner">${detail(item)}</section>`
  if(isFeed)populate()
+ if(item)remember(item.id)
+ if(route==='home'&&!inkDrawn){
+  $('.flight').classList.add('draw')
+  inkDrawn=true
+ }
  document.title=(item?.title||filter||navs[route]||'灵感收集簿')+' · Blinkman'
  paint(chosen);tick()
- if(!reduced.matches)page.firstElementChild?.animate([{opacity:.62,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:220,easing:'cubic-bezier(.2,.75,.3,1)'})
+ if(!reduced.matches&&!root.dataset.effect&&!(old.size&&isFeed))page.firstElementChild?.animate([{opacity:.62,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:220,easing:'cubic-bezier(.2,.75,.3,1)'})
  const back=$('.back')
  if(back){
   if(item?.type==='share'&&returnTo==='#stars')back.textContent='返回我的收藏'
@@ -233,6 +238,7 @@ function render(){
   if(link)link.insertAdjacentHTML('beforeend',glyph('arrow'))
  }
  window.scrollTo(0,restore&&isFeed?position:0);restore=false;progress()
+ if(isFeed&&old.size)rearrange(old)
 }
 function sortOpen(on){
  if(!$('#sort'))return
@@ -257,23 +263,197 @@ function bookmark(b){
  if(route==='stars')populate(true)
  showNote(!ok?'仅在本次浏览中保留':on?'已收藏到此设备':'已取消收藏')
 }
+// Snapshot transitions are optional. The same update works without animation.
+const root=document.documentElement
+let transition
+function transitionTo(kind,update){
+ if(!document.startViewTransition||reduced.matches||document.hidden||transition){
+  transition?.skipTransition()
+  update()
+  return
+ }
+ root.dataset.effect=kind
+ let applied=false
+ const change=()=>{applied=true;return update()}
+ try{
+  transition=document.startViewTransition(change)
+  transition.finished.finally(()=>{
+   delete root.dataset.effect
+   transition=null
+  })
+ }catch{
+  delete root.dataset.effect
+  if(!applied)update()
+ }
+}
+function readyImage(img){
+ if(!img?.decode)return
+ return Promise.race([img.decode().catch(()=>{}),new Promise(done=>setTimeout(done,160))])
+}
+function switchTheme(next,point){
+ const dark=next==='dark'||(next==='auto'&&night.matches)
+ theme=next
+ write('blinkTheme',next)
+ if(dark===document.body.classList.contains('dark'))return applyTheme()
+ const {x,y}=point
+ const radius=Math.ceil(Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y)))
+ root.style.setProperty('--origin',x+'px '+y+'px')
+ root.style.setProperty('--radius',radius+'px')
+ transitionTo('theme',applyTheme)
+}
+function centerOf(button,e){
+ if(e.detail)return {x:e.clientX,y:e.clientY}
+ const r=button.getBoundingClientRect()
+ return {x:r.left+r.width/2,y:r.top+r.height/2}
+}
+function cardPositions(){
+ return new Map(reduced.matches?[]:all('#cards .card').map(c=>[c.dataset.key,c.getBoundingClientRect()]))
+}
+function rearrange(old){
+ if(!old.size||reduced.matches)return
+ const cards=all('#cards .card').map(c=>[c,old.get(c.dataset.key),c.getBoundingClientRect()])
+ for(const [c,from,to] of cards){
+  if(to.bottom<0||to.top>innerHeight)continue
+  if(!from||from.bottom<0||from.top>innerHeight){
+   c.animate([{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'none'}],{duration:280,easing:'ease-out'})
+   continue
+  }
+  const x=from.left-to.left,y=from.top-to.top
+  if(x||y)c.animate([{transform:'translate('+x+'px,'+y+'px)'},{transform:'none'}],{duration:360,easing:'cubic-bezier(.2,.8,.25,1)'})
+ }
+}
+function cardCover(id){
+ return all('#cards .card').find(c=>c.dataset.key===id)?.querySelector('.media')
+}
+function navigate(){
+ if($('#search').open)$('#search').close()
+ const target=location.hash||'#home'
+ restore=route==='item'&&target===returnTo
+ const opening=target.startsWith('#item/')&&$('#cards')
+ const old=opening?all('.media').find(a=>a.hash===target):restore?$('.inner .full > :first-child'):null
+ const box=old?.getBoundingClientRect()
+ if(!box||box.bottom<=0||box.top>=innerHeight||transition||!document.startViewTransition||reduced.matches){
+  transition?.skipTransition()
+  return render()
+ }
+ const id=item?.id
+ old.style.viewTransitionName='cover'
+ transitionTo('detail',async()=>{
+  if((location.hash||'#home')!==target)return
+  render()
+  const dest=opening?$('.inner .full > :first-child'):cardCover(id)
+  if(!dest)return
+  dest.style.viewTransitionName='cover'
+  await readyImage(dest.matches('img')?dest:dest.querySelector('img'))
+  transition?.finished.then(()=>dest.style.removeProperty('view-transition-name'))
+ })
+}
+function followGlow(e){
+ if(e.pointerType==='touch'||reduced.matches)return
+ const c=e.target.closest('.card')
+ if(!c)return
+ const r=c.getBoundingClientRect()
+ c.style.setProperty('--glow-x',(e.clientX-r.left)+'px')
+ c.style.setProperty('--glow-y',(e.clientY-r.top)+'px')
+}
+page.addEventListener('pointermove',followGlow,{passive:true})
+// Keep only known item IDs for this tab. Never persist search terms.
+const palette=$('#search'),term=$('#term'),results=$('#results')
+let recent=[]
+try{
+ const ids=JSON.parse(sessionStorage.getItem('blinkRecent')||'[]')
+ if(Array.isArray(ids))recent=ids.filter(id=>blog.some(x=>x.id===id)).slice(0,3)
+}catch{}
+function remember(id){
+ recent=id?[id,...recent.filter(k=>k!==id)].slice(0,3):[]
+ try{sessionStorage.setItem('blinkRecent',JSON.stringify(recent))}catch{}
+}
+const searchText=blog.map(x=>[x.title,x.author,x.platform,x.tag,x.summary,x.body,...(x.blocks||[]).map(b=>[b.title,b.runs?.map(r=>r.t).join('')].join(' '))].join(' ').toLowerCase())
 function search(){
- const q=$('#term').value.toLowerCase().trim()
- const results=blog.filter(x=>[x.title,x.author,x.platform,x.tag,x.summary,x.body,...(x.blocks||[]).map(b=>b.title||b.runs?.map(r=>r.t).join(''))].join(' ').toLowerCase().includes(q))
- $('#results').innerHTML=results.map(x=>`<a href="${ref(x)}">${x.type==='share'?cover(x):thumb(x)}<span><small>${esc(x.platform||(x.type==='post'?'文章':'作品'))} · ${fmt(x)}</small>${esc(x.title)}</span>${glyph('arrow')}</a>`).join('')||'<p>没有匹配的内容，换个关键词试试。</p>'
+ const q=term.value.toLowerCase().trim()
+ const match=s=>s.toLowerCase().includes(q)
+ const dark=document.body.classList.contains('dark')
+ const group=(title,html,extra='')=>html?'<section><h3>'+title+extra+'</h3>'+html+'</section>':''
+ const row=x=>'<a class="result" href="'+ref(x)+'">'+(x.type==='share'?cover(x):thumb(x))+'<span><small>'+esc(x.platform||(x.type==='post'?'文章':'作品'))+' · '+fmt(x)+'</small>'+esc(x.title)+'</span>'+glyph('arrow')+'</a>'
+ const hot=root.dataset.palette==='hot'
+ const actions=[
+  ['stars','我的收藏','#stars','书签 收藏夹'],
+  [dark?'sun':'moon',dark?'切换至浅色模式':'切换至深色模式','','主题 夜间 白天 黑暗 外观 明暗'],
+  ['compose','打开创作台','./send/','管理 新建 手机发布 写作'],
+  ['palette',hot?'切换至皇家蓝与白色':'切换至热红与柔米色','','主题 配色 颜色 换肤']
+ ].filter(([k,label,href,keys])=>match(label+' '+keys)).map(([k,label,href])=>{
+  const el=href?'a':'button'
+  return '<'+el+' class="command" '+(href?'href="'+href+'"':'data-switch="'+k+'"')+'><i>'+glyph(k)+'</i>'+label+glyph('arrow')+'</'+el+'>'
+ }).join('')
+ const jumps=['home','posts','works','about'].filter(k=>match(navs[k])).map(k=>'<a class="jump" href="#'+k+'">'+glyph(k)+navs[k]+'</a>').join('')
+ const rank=x=>x.title.toLowerCase()===q?0:match(x.title)?1:2
+ const hits=q?blog.filter((x,i)=>match(searchText[i])).sort((a,b)=>rank(a)-rank(b)):[]
+ const historyRows=q?'':recent.map(id=>row(blog.find(x=>x.id===id))).join('')
+ results.innerHTML=group('搜索结果 · '+hits.length,hits.map(row).join(''))+
+  group('快捷操作',actions)+group('最近浏览',historyRows,'<button id="clearRecent">清空</button>')+
+  group('快速跳转',jumps?'<div class="jumps">'+jumps+'</div>':'')||'<p>没有匹配的内容，换个关键词试试。</p>'
+ results.scrollTop=0
 }
+function fitPalette(){
+ const h=window.visualViewport?.height||innerHeight
+ palette.style.setProperty('--available',Math.max(120,h-innerHeight*.07)+'px')
+}
+window.visualViewport?.addEventListener('resize',()=>{if(palette.open)fitPalette()})
 function openSearch(){
- setDrawer(false);$('#term').value='';search();$('#search').showModal();$('#term').focus()
+ if(palette.open)return
+ if(document.body.classList.contains('drawer')){
+  setDrawer(false)
+  $('#openNav').focus({preventScroll:true})
+ }
+ sortOpen(false)
+ term.value=''
+ search()
+ fitPalette()
+ palette.showModal()
+ term.focus()
 }
-$('#term').oninput=search
-$('#term').onkeydown=e=>{
- const first=$('#results a')
- if(first&&['Enter','ArrowDown'].includes(e.key)){e.preventDefault();if(e.key==='Enter')first.click();else first.focus()}
+term.oninput=search
+palette.onkeydown=e=>{
+ if(e.isComposing||e.keyCode===229)return
+ if(e.key==='Escape'){e.preventDefault();palette.close();return}
+ const rows=all('#results a,#results button[data-switch]')
+ const i=rows.indexOf(e.target)
+ if(e.target!==term&&i===-1)return
+ if(e.key==='Enter'&&e.target===term){
+  e.preventDefault()
+  rows[0]?.click()
+ }else if(rows.length&&['ArrowDown','ArrowUp'].includes(e.key)){
+  e.preventDefault()
+  const next=i<0?(e.key==='ArrowDown'?0:rows.length-1):i+(e.key==='ArrowDown'?1:-1)
+  const target=rows[next]||term
+  target.focus()
+ }
 }
-$('#search').onclick=e=>{if(e.target.closest('a')||e.target===$('#search'))$('#search').close()}
+palette.onclick=e=>{
+ const toggle=e.target.closest('[data-switch]')
+ if(toggle){
+  const point=centerOf(toggle,e)
+  palette.close()
+  if(toggle.dataset.switch==='palette'){
+   const next=root.dataset.palette==='hot'?'royal':'hot'
+   document.querySelector('[data-color="'+next+'"]').click()
+   return
+  }
+  switchTheme(document.body.classList.contains('dark')?'light':'dark',point)
+ }else if(e.target.closest('#clearRecent')){
+  remember(null);search();term.focus()
+ }else if(e.target.closest('a')||e.target===palette)palette.close()
+}
 document.addEventListener('keydown',e=>{
+ if(e.isComposing||e.altKey)return
  if(e.key==='Escape'){sortOpen(false);if(document.body.classList.contains('drawer')){setDrawer(false);$('#openNav').focus()}}
- if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!$('#search').open&&!(e.target.matches('input,textarea')||e.target.isContentEditable)){e.preventDefault();openSearch()}
+ const shortcut=(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'
+ const slash=e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.target.matches('input,textarea')&&!e.target.isContentEditable
+ if(shortcut||slash){
+  e.preventDefault()
+  if(palette.open)term.focus()
+  else openSearch()
+ }
 })
 document.addEventListener('click',async e=>{
  if(!e.target.closest('.sorter'))sortOpen(false)
@@ -288,7 +468,7 @@ document.addEventListener('click',async e=>{
  const d=b.dataset
  if(d.find!==undefined)openSearch()
  if(d.theme||d.night!==undefined){
-  theme=d.theme||(document.body.classList.contains('dark')?'light':'dark');write('blinkTheme',theme);applyTheme()
+  switchTheme(d.theme||(document.body.classList.contains('dark')?'light':'dark'),centerOf(b,e))
  }
  if(b.id==='sort')sortOpen($('#order').hidden)
  if(d.order){order=d.order;write('blinkOrder',order);populate(true);sortOpen(false);$('#sort').focus()}
@@ -300,6 +480,6 @@ document.addEventListener('click',async e=>{
  if(d.copy){try{await navigator.clipboard.writeText(d.copy);$('#notice').textContent='已复制 '+d.copy}catch{$('#notice').textContent='请手动复制 '+d.copy}}
 })
 if('scrollRestoration' in history)history.scrollRestoration='manual'
-window.onhashchange=()=>{restore=route==='item'&&((location.hash||'#home')===returnTo);render()}
+window.onhashchange=navigate
 init();render()
 

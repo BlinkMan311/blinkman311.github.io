@@ -1,0 +1,50 @@
+/* Same two accent options on the reader and editor. */
+.appearance,.colors{display:flex;align-items:center}
+.appearance{gap:7px}
+.appearance .themes{flex:1}
+.colors{gap:1px}
+.colors button[data-color]{display:grid;place-items:center;background:transparent;margin:0;width:32px;height:36px;min-height:0;padding:0;border:0;border-radius:9px;cursor:pointer}
+.colors button:before{content:"";width:17px;height:17px;border-radius:50%;background:linear-gradient(135deg,var(--tone) 0 64%,var(--swatch) 65%);box-shadow:inset 0 0 0 1px #0002}
+[data-color=royal]{--tone:#1D4ED8;--swatch:#FFFFFF}
+[data-color=hot]{--tone:#FF3B3B;--swatch:#FFF4E6}
+.colors button[aria-pressed=true]:before{outline:2px solid var(--accent);outline-offset:2px}
+.colors button:hover{background:var(--active,var(--wash))}
+.studio .colors{margin-left:auto}
+.studio #settings{margin-left:0}
+@media(min-width:841px){.slim .appearance,.slim .colors{flex-direction:column}.slim .themes{width:100%}}
+@media(max-width:840px){.colors button[data-color]{height:40px;width:37px}}
+@media(max-width:390px){
+ .studio header{gap:5px}
+ .studio header strong{font-size:21px}
+ .studio header img{width:27px;height:27px}
+ .studio #settings{padding:7px 8px}
+ .studio .colors button[data-color]{width:32px}
+}
+@media(max-width:345px){.studio header img{display:none}}
+
+/* Use the swatch red on large shapes, deeper red for small type. */
+[data-palette=hot] body{
+ --royal:#FF3B3B;--paper:#FFF4E6;--rail:#ffecd8;--ink:#321d1d;--muted:#61413b;--soft:#79534b;
+ --line:#ebccba;--layer:#fff9f1;--raised:var(--layer);--well:#ffe6d6;--wash:var(--well);--active:#ffdecb;
+ --flare:#db2828;--accent:#b92026;--shade:#ffdbbc
+}
+[data-palette=hot] body.dark{
+ --paper:#1c1214;--rail:#241719;--ink:#FFF4E6;--muted:#e7c8ba;--soft:#cba69d;--line:#513133;
+ --layer:#301e21;--well:#3d2426;--active:#512528;--flare:#ff7474;--accent:#ff9690;--shade:#64252a
+}
+@media(prefers-color-scheme:dark){
+ [data-palette=hot] body.studio{--paper:#1c1214;--ink:#FFF4E6;--soft:#e7c8ba;--line:#694043;--layer:#301e21;--well:#3d2426;--accent:#ff9690;--shade:#64252a}
+}
+[data-palette=hot] .mascot>path:first-child{fill:#FF3B3B;stroke:#FF3B3B}
+[data-palette=hot] .eyes>g{fill:#FFF4E6}
+[data-palette=hot] .eyes>path{stroke:#340808}
+[data-palette=hot] :is(.about>img,.bm-author img,.studio header img){content:url(cat-hot.svg)}
+[data-palette=hot] #rail #mainNav a[aria-current],
+[data-palette=hot] :is(.action,.modes .on,#toast,#sections [aria-pressed=true],#kinds [aria-pressed=true],button.primary,#assetOk,#publishNow){color:#250505}
+[data-palette=hot] .action:hover{background:#b92026;color:#FFF4E6}
+[data-palette=hot] .studio :is(section,dialog){background:var(--raised)}
+[data-palette=hot] .star .spark{background:var(--royal)}
+[data-palette=hot] .dial b:last-child{background:#FFF4E6}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ [data-palette=hot] .card:before{background:radial-gradient(230px circle at calc(var(--glow-x,50%) + 9px) calc(var(--glow-y,50%) + 9px),#ff3b3b26,transparent)}
+}
