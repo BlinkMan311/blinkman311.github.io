@@ -8,26 +8,32 @@
 <meta name="theme-color" content="#1D4ED8">
 <link rel="icon" href="../cat.svg?v=royal1">
 <link rel="apple-touch-icon" href="../cat.svg?v=royal1">
-<link rel="stylesheet" href="send.css?v=files"><link rel="stylesheet" href="../story.css?v=royal1">
+<link rel="stylesheet" href="send.css?v=review3"><link rel="stylesheet" href="../story.css?v=royal1"><link rel="stylesheet" href="../comments.css?v=review3">
 <title>Blinkman 创作台</title>
-<script defer src="../story.js?v=files"></script><script defer src="files.js"></script><script defer src="../storage-config.js"></script><script defer src="../owner.js"></script><script defer src="uploads.js"></script><script defer src="compose.js?v=2"></script><script defer src="send.js?v=studio1"></script>
+<script defer src="../story.js?v=files"></script><script defer src="files.js"></script><script defer src="../storage-config.js"></script><script defer src="auth.min.js?v=2.121.0"></script><script defer src="../owner.js?v=review3"></script>
+<script defer src="../content.js"></script><script defer src="../cloud-comments.js?v=review3"></script><script defer src="../comments.js?v=review3"></script>
+<script defer src="uploads.js?v=review3"></script><script defer src="compose.js?v=review3"></script><script defer src="send.js?v=review3"></script>
 <link rel="stylesheet" href="../palette.css?v=1">
 <script defer src="../palette.js?v=1"></script>
 </head>
 <body class="studio"><main>
 <header><img src="../cat.svg" width="38" alt=""><strong>Blinkman</strong><div class="colors" role="group" aria-label="主题配色"><button type="button" data-color="royal" title="皇家蓝与白色" aria-label="皇家蓝与白色"></button><button type="button" data-color="hot" title="热红与柔米色" aria-label="热红与柔米色"></button></div><button id="settings" aria-expanded="false">连接设置</button></header>
-<dialog id="storageLogin"><h2>连接附件存储</h2><p>请使用 Blinkman 站主邮箱和站主密码。登录后请再次确认发布。</p>
+<dialog id="storageLogin" aria-labelledby="ownerTitle"><h2 id="ownerTitle">登录站主账号</h2><p>评论审核与附件上传共用这次登录。</p>
 <form id="storageForm" method="post"><label>邮箱<input id="storeMail" type="email" autocomplete="username" required></label><label>密码<input id="storePass" type="password" autocomplete="current-password" required></label>
-<p id="storeStatus" role="status"></p><div class="row"><button id="closeLogin" type="button">返回</button><button type="submit">登录存储</button></div></form></dialog>
+<label class="line"><input id="keepOwner" type="checkbox" checked>在这台私人设备上保持登录</label>
+<p>同一浏览器下次会自动登录。共用设备请取消勾选。</p>
+<p id="storeStatus" role="status"></p><div class="row"><button id="closeLogin" type="button">返回</button><button type="submit" class="primary">登录</button></div></form></dialog>
 <section id="setup" hidden>
-<h2>连接我的网站</h2>
+<h2>站主账号</h2>
+<div class="ownerRow"><span id="ownerStatus" role="status">正在检查登录状态…</span><button id="loginOwner" hidden>登录站主账号</button><button id="endSession" hidden>退出站主</button></div>
+<h2>GitHub 发布授权</h2>
 <p>仅限站主。用 BlinkMan311 登录，<a href="https://github.com/settings/personal-access-tokens/new?name=Blinkman-share&amp;target_name=BlinkMan311&amp;actions=write&amp;expires_in=90" target="_blank" rel="noopener noreferrer">创建精细授权令牌 ↗</a>。选 Only select repositories，只选 blinkman311.github.io，将 Actions 设为 Read and write，保留默认的 Metadata 读取权限。</p>
 <label>令牌<input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" autocapitalize="none"></label>
 <label class="line"><input id="remember" type="checkbox">在这台私人设备上记住</label>
 <p>令牌仅发给 GitHub。请勿发给别人。只在私人设备上记住，使用此浏览器的人也能发布。到期后需重新连接。</p>
-<p id="authStatus" role="status"></p><div class="row"><button id="bind">验证连接</button><button id="forget" hidden>断开并清除</button></div>
+<p id="authStatus" role="status"></p><div class="row"><button id="bind">验证连接</button><button id="forget" hidden>断开 GitHub</button></div>
 </section>
-<nav id="sections" aria-label="创作类型"><button data-mode="share" aria-pressed="true">分享</button><button data-mode="post">文章</button><button data-mode="work">作品</button><button data-mode="manage">管理</button></nav>
+<nav id="sections" aria-label="创作类型"><button data-mode="share" aria-pressed="true">分享</button><button data-mode="post">文章</button><button data-mode="work">作品</button><button data-mode="manage">管理</button><button data-mode="review" aria-controls="moderation">审核<span id="pendingBadge" hidden></span></button></nav>
 <h1 id="heading">分享<span>新发现</span></h1>
 <p id="hint" role="status">粘贴公开链接，配上一句推荐。</p>
 <section id="composer">
@@ -56,7 +62,14 @@
 <p id="writerInfo" role="status"></p>
 <div id="actions" class="row"><button id="preview">排版预览</button><button id="submitStory" class="primary">检查并发布</button></div>
 </section>
-<section id="manager" hidden><p><a href="../review.html">审核网友评论 ↗</a></p><button id="endSession" type="button" hidden>退出附件存储</button><input id="filter" type="search" aria-label="搜索已发布内容" placeholder="搜索标题、分类或内容"><div class="row" id="kinds"><button data-kind="all">全部</button><button data-kind="share">分享</button><button data-kind="post">文章</button><button data-kind="work">作品</button></div><p id="stat"></p><div id="entries"></div></section>
+<section id="manager" hidden><input id="filter" type="search" aria-label="搜索已发布内容" placeholder="搜索标题、分类或内容"><div class="row" id="kinds"><button data-kind="all">全部</button><button data-kind="share">分享</button><button data-kind="post">文章</button><button data-kind="work">作品</button></div><p id="stat"></p><div id="entries"></div></section>
+<section id="moderation" hidden aria-labelledby="heading">
+<div id="reviewGate"><p id="ownerInfo" role="status">正在确认站主身份…</p><button id="ownerAction" class="primary" hidden>登录站主账号</button></div>
+<div id="reviewPanel" class="review" hidden>
+<div class="ownerRow"><span id="reviewSession"></span><button id="refresh">刷新</button><button id="logout">退出站主</button></div>
+<nav aria-label="评论状态"><button data-state="pending" aria-pressed="true">待审核 <span>0</span></button><button data-state="public" aria-pressed="false">已公开 <span>0</span></button><button data-state="rejected" aria-pressed="false">已拒绝 <span>0</span></button></nav>
+<div id="notice" role="status"></div><div id="queue" aria-live="polite"></div>
+</div></section>
 <dialog id="asset"><h2 id="assetTitle">插入资源</h2><label id="kindLabel">链接类型<select id="assetKind"><option value="link">网页链接</option><option value="image">图片直链</option><option value="video">视频或播放页</option><option value="audio">音频</option><option value="file">附件或网盘</option></select></label>
 <label id="addressLabel">公开网址<input type="url" id="assetUrl" placeholder="https://…" maxlength="4096"></label>
 <label id="assetCaption">名称或图注<input id="assetText" maxlength="200"></label><p id="assetHelp"></p>

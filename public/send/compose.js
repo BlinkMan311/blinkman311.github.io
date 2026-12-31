@@ -2,7 +2,7 @@
 window.startStudio=({dispatch,tell,panel,connected,busy})=>{
  const $=id=>document.getElementById(id), S=window.BlinkStory, editor=$('editor')
  const F=window.BlinkFiles,U=window.BlinkUploads
- const types={post:'文章',work:'作品',share:'分享'},titles={post:'写文章',work:'发布作品',share:'分享新发现',manage:'内容管理',edit:'编辑分享'}
+ const types={post:'文章',work:'作品',share:'分享'},titles={post:'写文章',work:'发布作品',share:'分享新发现',manage:'内容管理',review:'评论审核',edit:'编辑分享'}
  const fields=['subject','intro','tag','cover','external']
  let mode='share',model=null,items=[],by='all',savedRange,resourceNode,resourceKind,preview=null,queued=null,dirty=false
  const isWriter=()=>['post','work','edit'].includes(mode)
@@ -117,9 +117,14 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
   $('composer').hidden=mode!=='share'
   $('writer').hidden=!isWriter()
   $('manager').hidden=mode!=='manage'
+  $('moderation').hidden=mode!=='review'
+  if(mode==='review'||location.hash==='#review'){
+   history.replaceState(history.state,'',location.pathname+location.search+(mode==='review'?'#review':''))
+  }
+  document.dispatchEvent(new Event('blink-section'))
   $('sections').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===(mode==='edit'?'manage':mode)))
   $('heading').textContent=titles[mode]
-  tell(({post:'直接写作，或粘贴自己的公众号图文。',work:'用一页展示文字、图片、视频和附件。',manage:'编辑或撤下已发布的内容。',share:'粘贴公开链接，配上一句推荐。',edit:'修改卡片文字和配图。'})[mode])
+  tell(({post:'直接写作，或粘贴自己的公众号图文。',work:'用一页展示文字、图片、视频和附件。',manage:'编辑或撤下已发布的内容。',review:'审核通过后，评论才会显示在对应帖子下。',share:'粘贴公开链接，配上一句推荐。',edit:'修改卡片文字和配图。'})[mode])
   if(isWriter()){
     const d=currentDraft()
     const restore=d&&(!existing||d.id===existing.id&&confirm('有这条内容的本机草稿，要继续编辑草稿吗？'))
@@ -300,11 +305,14 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
    if(!preview||busy()||uploading)return
    if(!connected()){$('proof').close();panel(true);window.scrollTo(0,0);return}
    const local=preview.blocks.some(b=>F.isLocal(b.url))
-   if(local&&!U.ready()){U.login();return}
    uploading=true
    $('publishNow').disabled=$('continue').disabled=true
    const report=text=>$('uploadStatus').textContent=text
    try{
+    if(local&&!await U.ensure()){
+     report('请先登录站主账号，再确认发布。')
+     return
+    }
     const doc=await F.prepare(preview,U.upload,report)
     const error=validate(doc)
     if(error)throw Error(error)

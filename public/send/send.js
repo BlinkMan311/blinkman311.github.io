@@ -215,5 +215,7 @@ async function init(){
   finally{showStatus();busy(false)}
 }
 const studio=window.startStudio({dispatch,tell,panel,connected:()=>!!access,busy:()=>pending})
-init()
+init().then(()=>{
+ if(location.hash==='#review')$('sections').querySelector('[data-mode=review]').click()
+})
 })()

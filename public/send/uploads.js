@@ -2,46 +2,12 @@
 // Configured at deployment with a project reference and publishable key only.
 // No service key, GitHub token or password is saved here.
 window.BlinkUploads=(()=>{
- const $=id=>document.getElementById(id)
- const config=window.BlinkStorageConfig||{}
- const {ref,publishableKey}=config
+ const owner=window.BlinkOwner
+ const {ref}=window.BlinkStorageConfig
  const host='https://'+ref+'.supabase.co'
  const storage='https://'+ref+'.storage.supabase.co'
  const bucket='blinkman-media'
  const active=new Map()
- let token='',expires=0
- function ready(){return token&&Date.now()<expires}
- function login(){
-  if(!/^[a-z0-9]{20}$/.test(ref||'')||!/^sb_publishable_/.test(publishableKey||'')){
-   $('uploadStatus').textContent='尚未连接附件存储，文件只保存在草稿中。'
-   return
-  }
-  $('storageLogin').showModal()
- }
- $('closeLogin').onclick=()=>$('storageLogin').close()
- $('storageLogin').onclose=()=>{$('storePass').value=''}
- $('storageForm').onsubmit=async e=>{
-  e.preventDefault()
-  const btn=e.currentTarget.querySelector('[type=submit]')
-  btn.disabled=true
-  $('storeStatus').textContent='正在连接…'
-  try{
-   const session=await window.BlinkOwner.signIn($('storeMail').value,$('storePass').value)
-   if(!$('storageLogin').open){window.BlinkOwner.signOut(session.token);return}
-   token=session.token
-   expires=session.expires
-   $('endSession').hidden=false
-   $('storageLogin').close()
-   $('uploadStatus').textContent='已连接附件存储，请再次确认发布。'
-  }catch{$('storeStatus').textContent='连接失败，请检查站主账号和网络。'}
-  finally{btn.disabled=false;$('storePass').value=''}
- }
- $('endSession').onclick=()=>{
-  window.BlinkOwner.signOut(token)
-  token=''
-  expires=0
-  $('endSession').hidden=true
- }
  const chunk=6*1024*1024
  function endpoint(url){
   const target=new URL(url,storage)
@@ -49,14 +15,14 @@ window.BlinkUploads=(()=>{
   return target.href
  }
  async function call(url,method,extra={},body){
-  if(!ready())throw Error('附件存储登录已过期，请重新确认。')
+  const token=await owner.token()
   const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),180000)
   let res
   try{
    res=await fetch(url,{method,headers:{Authorization:'Bearer '+token,'Tus-Resumable':'1.0.0',...extra},body,credentials:'omit',redirect:'error',signal:abort.signal})
   }catch{throw Error('上传中断，请检查网络并重试。')}
   finally{clearTimeout(timer)}
-  if(res.status===401){token='';throw Error('请重新登录附件存储。')}
+  if(res.status===401){await owner.signOut();throw Error('站主登录已失效，请重新确认。')}
   return res
  }
  async function upload(file,id,report){
@@ -92,5 +58,5 @@ window.BlinkUploads=(()=>{
   active.set(id,'done')
   return url
  }
- return {ready,login,upload}
+ return {ensure:()=>owner.ensure(),upload}
 })()
