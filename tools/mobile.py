@@ -53,7 +53,22 @@ def resource(value,image=False):
     if not extract.public_link(url):raise ValueError('请使用不含登录信息的公开资源网址。')
     return url
 
+def remember_covers(item,page=None):
+    """Preserve the original link preview even when the owner chooses a custom cover."""
+    if item.get('type')!='share':return
+    sources=list(item.get('sourceCovers',[]))
+    legacy=item.get('cover')
+    if not sources and not item.get('coverMode') and legacy and legacy not in ('coast.png','dusk.png','night.png'):
+        sources.append(legacy)
+    for src in (page or {}).get('covers',[]):
+        if src and src not in sources:sources.append(resource(src,True))
+    if sources:item['sourceCovers']=sources[:4]
+
 def initial_cover(item):
+    if item.get('type')=='share':
+        if item.get('sourceCovers'):return item['sourceCovers'][0]
+        for b in item.get('blocks',[]):
+            if b.get('kind')=='video' and b.get('poster'):return b['poster']
     for b in item.get('blocks',[]):
         if b.get('kind')=='image' and b.get('url'):return b['url']
     return next(iter(item.get('media',[]) or item.get('gallery',[])),'')
@@ -116,6 +131,7 @@ def manage(root,mode,payload):
     if mode=='保存创作' and doc.get('coverOnly') is True:
         if not old:raise ValueError('请先选择已发布的帖子。')
         item=dict(old,edition=stamp)
+        remember_covers(item)
         if not old.get('blocks') and old['type']=='share' and not old.get('media'):
             item['media']=[u for u in [old.get('cover'),*old.get('gallery',[])] if u and u not in ('coast.png','dusk.png','night.png')]
         choose_cover(item,doc)
@@ -135,6 +151,7 @@ def manage(root,mode,payload):
             previous.append(p)
         item['blocks']=[extract.para(p,'quote') for p in previous]+data['blocks']
         item['body']=extract.plain(item['blocks']) or item['title']
+        remember_covers(item,data)
         if item.get('coverMode')!='custom':choose_cover(item,{'coverMode':'auto'})
     elif mode=='保存创作':
         kind=doc.get('type')
@@ -176,9 +193,13 @@ def manage(root,mode,payload):
         item.update(id=ident,type=kind,edition=stamp,date=item.get('date',now),title=title,tag=tag,
                     summary=field(doc.get('summary',''),160).strip() or (text or title)[:120],
                     body=text or title,blocks=blocks)
-        choose_cover(item,doc)
         if doc.get('link'):item['link']=resource(doc['link'])
         else:item.pop('link',None)
+        if old and kind=='share' and key(old.get('link',''))!=key(item.get('link','')):
+            item.pop('sourceCovers',None)
+            item.pop('source',None)
+        else:remember_covers(item)
+        choose_cover(item,doc)
         if not old and any(x['type']==kind and x['title']==title and x.get('body')==item['body'] for x in catalog(root)):
             raise ValueError('相同内容已经发布。')
     if mobile:
@@ -190,7 +211,7 @@ def manage(root,mode,payload):
         (folder/'changes.json').write_text(json.dumps(edits,ensure_ascii=False,indent=2)+'\n',encoding='utf8')
     referenced=set()
     for x in catalog(root):
-        referenced.update([x.get('cover'),*x.get('media',[]),*x.get('gallery',[]),*(b.get('url') for b in x.get('blocks',[]))])
+        referenced.update([x.get('cover'),*x.get('sourceCovers',[]),*x.get('media',[]),*x.get('gallery',[]),*(b.get('url') for b in x.get('blocks',[]))])
     for path in folder.glob(ident+'-*.webp'):
         if path.name not in referenced:path.unlink()
 
@@ -239,6 +260,7 @@ def update(root,mode,raw='',note='',title='',tag='',full=True,entry=''):
     if clean!=link:item['source']=clean
     options=json.loads(entry) if entry else {}
     if not isinstance(options,dict):raise ValueError('封面设置无效。')
+    remember_covers(item,data)
     choose_cover(item,options)
     directory.mkdir(exist_ok=True)
     (directory/(ident+'.json')).write_text(json.dumps(item,ensure_ascii=False,indent=2)+'\n',encoding='utf8')
@@ -251,7 +273,7 @@ def build(root):
     mobile=catalog(root)
     for x in mobile:
         x.pop('source',None)
-        for img in [x.get('cover',''),*x.get('media',[]),*x.get('gallery',[]),*(b['url'] for b in x.get('blocks',[]) if b['kind']=='image')]:
+        for img in [x.get('cover',''),*x.get('sourceCovers',[]),*x.get('media',[]),*x.get('gallery',[]),*(b['url'] for b in x.get('blocks',[]) if b['kind']=='image')]:
             if re.fullmatch(r'[A-Za-z0-9_-]+-[0-9]+\.webp',img) and (root/'shares'/img).is_file():shutil.copyfile(root/'shares'/img,site/img)
     (site/'content.js').write_text('window.BLOG = '+json.dumps(mobile,ensure_ascii=False,indent=2)+';\n',encoding='utf8')
 

@@ -1,5 +1,5 @@
 """Read publicly available text and media URLs only. No sign-in, cookies or binary downloads."""
-import ipaddress, json, re, socket
+import ipaddress, json, os, re, shutil, socket, subprocess, tempfile
 from urllib.parse import urlsplit, urljoin, urlencode, parse_qsl, unquote
 import requests
 from bs4 import BeautifulSoup, Comment, NavigableString
@@ -120,6 +120,87 @@ def field(v,attr='name'):
     if isinstance(v,dict):v=v.get(attr,'')
     return v.strip() if isinstance(v,str) else ''
 
+def cover_url(value,base):
+    """Reference the original preview. Never fetch or mirror an image here."""
+    ref=public_link(value,base)
+    if not ref:return ''
+    u=urlsplit(ref)
+    if re.search(r"(?:^|[/_.-])(?:avatars?|emoji|profile_images|icons?|favicon|logo|spacer|pixel|tracking|qrcode)(?:[/_.-]|$)",unquote(u.path),re.I):return ''
+    if media_kind(ref) in ('video','audio') or provider(ref) or "'" in ref:return ''
+    if u.scheme=='http' and u.port:return ''
+    return u._replace(scheme='https',fragment='').geturl()
+
+def page_covers(soup,info,url):
+    """Keep social previews separate from article images and inline players."""
+    choices=[]
+    def add(value):
+        if len(choices)>=4:return
+        ref=cover_url(value,url)
+        if ref and ref not in choices:choices.append(ref)
+    keys=('og:image:secure_url','og:image','og:image:url','twitter:image','twitter:image:src','thumbnailurl','image')
+    tags={k:[] for k in keys}
+    for m in soup.select('meta[content],link[href][itemprop]'):
+        key=(m.get('property') or m.get('name') or m.get('itemprop') or '').lower().strip()
+        if key in tags:tags[key].append(m.get('content') or m.get('href'))
+    for values in tags.values():
+        for value in values:add(value)
+    for key in ('thumbnailUrl','image','thumbnail'):
+        values=info.get(key)
+        for value in (values if isinstance(values,list) else [values])[:4]:
+            add(field(value,'url') or field(value,'contentUrl'))
+    for node in soup.select('link[rel~="image_src"][href],video[poster]')[:8]:
+        add(node.get('poster') or node.get('href'))
+    return choices
+
+def x_covers(number):
+    """Read the public X widget in a disposable, signed-out browser, if present."""
+    if not re.fullmatch(r'[0-9]{5,25}',number):return []
+    chrome=shutil.which('google-chrome') or shutil.which('chromium') or shutil.which('chrome')
+    if not chrome:return []
+    widget='https://platform.twitter.com/embed/Tweet.html?dnt=true&lang=zh-cn&id='+number
+    try:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
+            # No account, runner secrets or checkout paths in the browser environment.
+            env={k:os.environ[k] for k in ('PATH','SystemRoot','WINDIR','LANG') if k in os.environ}
+            env.update(HOME=profile,USERPROFILE=profile,TMPDIR=profile,TMP=profile,TEMP=profile)
+            proc=subprocess.run([chrome,'--headless','--no-first-run','--no-default-browser-check',
+                '--disable-extensions','--disable-background-networking','--incognito','--user-data-dir='+profile,
+                '--blink-settings=imagesEnabled=false','--window-size=640,900','--virtual-time-budget=10000',
+                '--timeout=17000','--dump-dom',widget],env=env,cwd=profile,timeout=24,check=True,
+                stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+            soup=BeautifulSoup(proc.stdout[:2_000_000],'html.parser')
+            images=[]
+            for media in soup.select('video[poster],img[src]'):
+                src=cover_url(media.get('poster') or media.get('src'),widget)
+                if re.match(r'^https://pbs\.twimg\.com/(?:media|amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb|card_img)/',src) and src not in images:
+                    images.append(src)
+            return images[:4]
+    except (OSError,subprocess.SubprocessError):
+        return []
+
+def video_cover(url):
+    """Provider fallback if the public video page omitted its social image."""
+    name=provider(url)
+    u=urlsplit(url)
+    query=dict(parse_qsl(u.query))
+    if name=='YouTube':
+        video=u.path.split('/')[1] if u.hostname=='youtu.be' else query.get('v') or u.path.rstrip('/').split('/')[-1]
+        if re.fullmatch(r'[A-Za-z0-9_-]{11}',video):return 'https://i.ytimg.com/vi/'+video+'/hqdefault.jpg'
+    if name=='哔哩哔哩':
+        m=re.search(r'/video/(BV\w{10}|av\d+)(?:/|$)',u.path,re.I)
+        video=m[1] if m else query.get('bvid','')
+        if not re.fullmatch(r'BV[A-Za-z0-9_]{10}|av[0-9]+',video,re.I):return ''
+        key='aid='+video[2:] if video.lower().startswith('av') else 'bvid='+video
+        try:
+            _,raw,_=fetch('https://api.bilibili.com/x/web-interface/view?'+key,800000)
+            data=json.loads(raw)
+            if isinstance(data,dict) and data.get('code')==0 and isinstance(data.get('data'),dict):
+                ref=cover_url(data['data'].get('pic'),url)
+                if re.match(r'^https://[\w.-]+\.hdslb\.com/',ref):return ref
+        except (ValueError,requests.RequestException,OSError):
+            pass
+    return ''
+
 
 def para(text,kind='p',href=''):
     return {'kind':kind,'runs':[{'t':text,**({'href':href} if href else {})}]}
@@ -232,7 +313,7 @@ def parse(html,url,pasted=False):
         desc=re.split(r'[,，] 视频播放量',desc)[0]
         blocks=[dict(kind='video',url=clean_link(url),title='')]+([para(desc)] if desc else [])
     body=plain(blocks)
-    return dict(title=title[:100],author=author[:100],body=body,summary=(desc or body)[:150],
+    return dict(title=title[:100],author=author[:100],body=body,summary=(desc or body)[:150],covers=page_covers(soup,info,url),
                 images=[b['url'] for b in blocks if b['kind']=='image'],link=clean_link(url),blocks=blocks)
 
 def inline(url,kind,title='',author='',blocks=None):
@@ -268,13 +349,20 @@ def collect(url,html=''):
             blocks=read_blocks(p,url)
             body=plain(blocks)
             if has_media or not body:blocks.append(dict(kind='video',url=clean_link(url),title=''))
-            return inline(url,'video',(body.splitlines() or [name])[0][:65],post.get('author_name') or name,blocks)
+            post_data=inline(url,'video',(body.splitlines() or [name])[0][:65],post.get('author_name') or name,blocks)
+            thumbnail=cover_url(post.get('thumbnail_url'),url)
+            post_data['covers']=[thumbnail] if thumbnail else x_covers(num)
         except (KeyError,ValueError,requests.RequestException,OSError):
-            return inline(url,'video','@'+name+' 的帖子',name)
+            post_data=inline(url,'video','@'+name+' 的帖子',name)
+            post_data['covers']=x_covers(num)
+        return post_data
     try:
         final,data,ct=fetch(url)
     except (ValueError,requests.RequestException,OSError):
-        if provider(url):return inline(url,'video',provider(url)+' 视频')
+        if provider(url):
+            result=inline(url,'video',provider(url)+' 视频')
+            result['covers']=[ref] if (ref:=video_cover(url)) else []
+            return result
         raise
     if not public_link(final):raise ValueError('原网址不可公开使用。')
     if ct.startswith(('image/','video/','audio/')):return inline(final,ct.split('/')[0])
@@ -283,7 +371,9 @@ def collect(url,html=''):
     try:decoded=data.decode(charset[1] if charset else 'utf-8','replace')
     except LookupError:decoded=data.decode('utf8','replace')
     result=parse(decoded,final)
-    if provider(final) and (not result['title'] or GATE.search(result['title'])):return inline(final,'video',provider(final)+' 视频')
+    if provider(final) and (not result['title'] or GATE.search(result['title'])):
+        result=inline(final,'video',provider(final)+' 视频')
+    if provider(final) and not result.get('covers') and (ref:=video_cover(final)):result['covers']=[ref]
     if GATE.search(result['title']) or GATE.search(result['body'][:70]) and len(result['body'])<400:
         raise ValueError('来源要求登录或验证。请将有权分享的图文粘贴到文章编辑器。')
     return result

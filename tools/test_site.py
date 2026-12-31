@@ -91,6 +91,83 @@ class Website(unittest.TestCase):
         self.assertIn('Final paragraph',x['body'])
         self.assertEqual(x['cover'],PIC)
         self.assertEqual(x['date'],original['date'])
+    def test_social_cover_survives_edit_and_reset(self):
+        html=ARTICLE.replace('https://not-a-cover.example.org/logo.png','//cdn.example.org/preview.jpg')
+        source='https://cdn.example.org/preview.jpg'
+        with patch.object(extract,'fetch',return_value=(LINK,html.encode(),'text/html')) as get:
+            mobile.update(self.root,'分享',LINK,note='My note')
+            x=mobile.cards(self.root)[0]
+            self.assertEqual(x['cover'],source)
+            self.assertEqual(x['sourceCovers'],[source])
+            self.assertNotIn(source,str(x['blocks']))
+            y=self.save(id=x['id'],edition=x['edition'],type='share',link=LINK,blocks=x['blocks'],coverMode='auto')
+            self.assertEqual(y['cover'],source)
+            y=self.save(id=y['id'],edition=y['edition'],coverOnly=True,cover=CUSTOM)
+            self.assertEqual((y['cover'],y['sourceCovers']),(CUSTOM,[source]))
+            y=self.save(id=y['id'],edition=y['edition'],coverOnly=True,coverMode='auto')
+            self.assertEqual(y['cover'],source)
+            y=self.save(id=y['id'],edition=y['edition'],type='share',link=LINK+'new',blocks=x['blocks'])
+            self.assertEqual(y['cover'],PIC)
+            self.assertNotIn('sourceCovers',y)
+            self.assertEqual(get.call_count,1)
+            self.assertFalse(list((self.root/'shares').glob('*.webp')))
+    def test_old_cover_kept_through_completion_and_rebuild(self):
+        ident='m1234567890123456789'
+        name=ident+'-0.webp'
+        (self.root/'shares'/name).write_bytes(b'old preview')
+        old=dict(id=ident,type='share',link=LINK,title='Old post',summary='My note',cover=name,date='2026-12-20')
+        (self.root/'shares'/(ident+'.json')).write_text(json.dumps(old),encoding='utf8')
+        with patch.object(extract,'fetch',return_value=(LINK,ARTICLE.encode(),'text/html')):
+            x=self.save(id=ident,completeShare=True)
+        self.assertEqual(x['cover'],name)
+        x=self.save(id=ident,edition=x['edition'],coverOnly=True,cover=CUSTOM)
+        mobile.build(self.root)
+        self.assertEqual((self.root/'www'/name).read_bytes(),b'old preview')
+        x=self.save(id=ident,edition=x['edition'],coverOnly=True,coverMode='auto')
+        self.assertEqual((x['cover'],x['summary'],x['link']),(name,'My note',LINK))
+    def test_social_metadata_and_fallbacks(self):
+        html='''<meta property="og:image" content="http://localhost/unsafe">
+        <meta name="twitter:image:src" content="http://cdn.example.org/t.jpg">
+        <meta property="og:image:url" content="https://cdn.example.org/img?token=private">
+        <script type="application/ld+json">{"@type":"VideoObject","thumbnailUrl":[{"url":"/a.webp"}]}</script>
+        <article><video src="/v.mp4" poster="/p.jpg"></video></article>'''
+        data=extract.parse(html,LINK)
+        self.assertEqual(data['covers'],['https://cdn.example.org/t.jpg','https://example.org/a.webp','https://example.org/p.jpg'])
+        self.assertEqual(data['images'],[])
+        self.assertEqual(extract.video_cover('https://youtu.be/12345678901'),'https://i.ytimg.com/vi/12345678901/hqdefault.jpg')
+    def test_bili_embed_with_public_thumbnail(self):
+        link='https://www.bilibili.com/video/BV1234567890/'
+        meta='<title>Video</title><meta property="og:image" content="//i0.hdslb.com/path.jpg">'
+        with patch.object(extract,'fetch',return_value=(link,meta.encode(),'text/html')) as get:
+            mobile.update(self.root,'分享',link)
+            x=mobile.cards(self.root)[0]
+            self.assertEqual((x['cover'],x['blocks'][0]['kind']),('https://i0.hdslb.com/path.jpg','video'))
+            self.assertEqual(get.call_count,1)
+        with patch.object(extract,'fetch',return_value=(link,b'{"code":0,"data":{"pic":"http://i0.hdslb.com/alternative.jpg"}}','application/json')):
+            self.assertEqual(extract.video_cover(link),'https://i0.hdslb.com/alternative.jpg')
+    def test_x_widget_only_uses_media(self):
+        url='https://x.com/demo/status/1234567890'
+        poster='https://pbs.twimg.com/amplify_video_thumb/123/img/poster.jpg'
+        html='<img src="https://pbs.twimg.com/profile_images/icon.jpg"><video poster="'+poster+'"></video><img src="https://example.org/a.jpg">'
+        oembed=json.dumps({'author_name':'A','html':'<p>Demo <a href="https://t.co/share">pic.twitter.com/demo</a></p>'})
+        with patch.object(extract,'fetch',return_value=(url,oembed.encode(),'application/json')),patch.object(extract.shutil,'which',return_value='chrome'),patch.object(extract.subprocess,'run') as browser:
+            browser.return_value.stdout=html.encode()
+            data=extract.collect(url)
+            self.assertEqual(data['covers'],[poster])
+            self.assertEqual(data['blocks'][-1]['kind'],'video')
+            self.assertEqual(browser.call_count,1)
+            self.assertTrue(browser.call_args.args[0][-1].endswith('&id=1234567890'))
+            self.assertNotIn('GITHUB_TOKEN',browser.call_args.kwargs['env'])
+            browser.side_effect=OSError()
+            self.assertEqual(extract.collect(url)['covers'],[])
+    def test_wechat_video_before_banner(self):
+        article='https://mp.weixin.qq.com/s/demo'
+        player='https://mp.weixin.qq.com/mp/readtemplate?t=pages/video_player_tmpl&action=mpvideo&vid=wxv_123456789'
+        poster='https://mmbiz.qpic.cn/sz_mmbiz_jpg/test/0?wx_fmt=jpeg'
+        html='<div id="js_content"><p>News</p><img src="'+PIC+'"><iframe data-src="'+player+'" data-cover="'+poster+'"></iframe></div>'
+        with patch.object(extract,'fetch',return_value=(article,html.encode(),'text/html')):
+            mobile.update(self.root,'分享',article)
+            self.assertEqual(mobile.cards(self.root)[0]['cover'],poster)
     def test_video_and_direct(self):
         with patch.object(extract,'fetch',side_effect=AssertionError):
             mobile.update(self.root,'分享','https://example.org/film.mp4',full=True)
