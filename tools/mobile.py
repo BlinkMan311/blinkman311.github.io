@@ -1,5 +1,5 @@
 """Build the public Pages artifact and maintain owner-submitted mobile cards."""
-import json, os, re, shutil, sys, time
+import base64, io, gzip, json, os, re, shutil, sys, time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -111,8 +111,31 @@ def expand(data):
         source=page.get('author') or urlsplit(page['link']).hostname
         yield extract.para('来源 · '+source,'caption',page['link'])
 
-def manage(root,mode,payload):
+def unpack(payload):
+    # Keep long, repetitive rich-text entries within workflow_dispatch's input limit.
+    if payload.startswith('gz1:'):
+        try:
+            data=base64.b64decode(payload[4:],validate=True)
+            with gzip.GzipFile(fileobj=io.BytesIO(data)) as f:payload=f.read(1_000_001)
+            if len(payload)>1_000_000:raise ValueError()
+            payload=payload.decode('utf8')
+        except (ValueError,OSError,EOFError,UnicodeError):
+            raise ValueError('请缩短正文后重新预览。') from None
     doc=json.loads(payload)
+    if not isinstance(doc,dict):raise ValueError('创作数据无效。')
+    return doc
+
+def check_source(source,link):
+    if platform(source)!='网页' and platform(link)!=platform(source):
+        raise ValueError('来源跳到了其他平台，请核对最终公开链接。')
+
+def duplicate(root,source,link):
+    urls={key(source),key(link)}
+    return next((x for x in catalog(root) if x.get('type')=='share' and x.get('link')
+                 and urls & {key(x['link']),key(x.get('source',x['link']))}),None)
+
+def manage(root,mode,payload):
+    doc=unpack(payload)
     ident=field(doc.get('id',''),64)
     if ident and not re.fullmatch(r'[A-Za-z0-9_-]+',ident):raise ValueError('编号无效。')
     old=next((x for x in catalog(root) if x['id']==ident),None)
@@ -155,12 +178,24 @@ def manage(root,mode,payload):
         if item.get('coverMode')!='custom':choose_cover(item,{'coverMode':'auto'})
     elif mode=='保存创作':
         kind=doc.get('type')
-        if (old and kind!=old['type']) or (not old and kind not in ('post','work')):raise ValueError('类型错误。')
+        reviewed=not old and kind=='share' and doc.get('reviewedShare') is True
+        if (old and kind!=old['type']) or (not old and kind not in ('post','work') and not reviewed):raise ValueError('类型错误。')
+        if reviewed:
+            link=resource(doc.get('link'))
+            source=resource(doc.get('source') or link)
+            check_source(source,link)
+            if duplicate(root,source,link):raise ValueError('已分享过此链接，请修改原分享。')
+            covers=doc.get('sourceCovers',[])
+            if not isinstance(covers,list) or len(covers)>4:raise ValueError('预览封面无效。')
+            covers=[resource(src) for src in covers]
         title=field(doc.get('title'),100).strip()
         tag=field(doc.get('tag',''),12).strip() or {'post':'文章','work':'作品','share':'分享'}[kind]
         if not title:raise ValueError('标题不能为空。')
         data=doc.get('blocks')
-        if not isinstance(data,list) or not 1<=len(data)<=600:raise ValueError('正文需要 1 至 600 个段落。')
+        if not isinstance(data,list) or not 1<=len(data)<=(1400 if kind=='share' else 600):raise ValueError('请检查正文段落数量。')
+        if reviewed and (any(b.get('kind')=='import' for b in data)
+                         or not any(b.get('kind')!='hr' for b in data)):
+            raise ValueError('请先在创作台确认正文，不在发布时重新抓取。')
         blocks=[]
         words=[]
         for b in expand(data):
@@ -195,7 +230,11 @@ def manage(root,mode,payload):
                     body=text or title,blocks=blocks)
         if doc.get('link'):item['link']=resource(doc['link'])
         else:item.pop('link',None)
-        if old and kind=='share' and key(old.get('link',''))!=key(item.get('link','')):
+        if reviewed:
+            item.update(platform=platform(link),author=field(doc.get('author',''),100).strip() or urlsplit(link).hostname)
+            if source!=link:item['source']=source
+            remember_covers(item,{'covers':covers})
+        elif old and kind=='share' and key(old.get('link',''))!=key(item.get('link','')):
             item.pop('sourceCovers',None)
             item.pop('source',None)
         else:remember_covers(item)
@@ -239,9 +278,8 @@ def update(root,mode,raw='',note='',title='',tag='',full=True,entry=''):
     if len(note)>3000 or len(title)>100 or len(tag)>12:raise ValueError('推荐语最多 3000 字，标题最多 100 字，分类最多 12 字。')
     data=load_article(clean)
     link=resource(data.get('link') or clean)
-    if platform(url)!='网页' and platform(link)!=platform(url):
-        raise ValueError('来源跳到了其他平台，请核对最终公开链接。')
-    if any({key(clean),key(link)} & {key(x['link']),key(x.get('source',x['link']))} for x in catalog(root) if x.get('type')=='share' and x.get('link')):
+    check_source(url,link)
+    if duplicate(root,clean,link):
         raise ValueError('这条链接已分享过。')
     name=platform(link)
     hint=re.search('【([^】]{2,100})】',raw)

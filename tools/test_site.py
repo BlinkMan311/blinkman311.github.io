@@ -1,6 +1,6 @@
 """Offline checks. Use python -B tools/test_site.py. No publications or HTTP."""
 from pathlib import Path
-import json, tempfile, unittest, shutil
+import json, tempfile, unittest, shutil, base64, gzip
 from unittest.mock import patch
 import mobile, extract
 
@@ -191,5 +191,50 @@ class Website(unittest.TestCase):
         self.assertTrue(extract.readable(x))
         self.assertEqual(len(x['blocks']),960)
         self.assertIn('959 and its words',x['body'])
+
+    def test_preview_edit_publish_once(self):
+        data=dict(reviewedShare=True,type='share',link=LINK,sourceCovers=[CUSTOM],
+                    title='Edited title',author='Byline',tag='Link',
+                    blocks=[extract.para('Review','quote'),extract.para('Edited body'),dict(kind='image',url=PIC)],
+                    coverMode='custom',cover=PIC)
+        with patch.object(extract,'collect',side_effect=AssertionError):
+            saved=self.save(**data)
+            self.assertEqual((saved['title'],saved['author'],saved['platform'],saved['tag']),('Edited title','Byline','网页','Link'))
+            self.assertEqual(saved['body'],'Review\n\nEdited body')
+            self.assertEqual((saved['link'],saved['sourceCovers'],saved['cover']),(LINK,[CUSTOM],PIC))
+            with self.assertRaises(ValueError):self.save(**data)
+            self.assertEqual(mobile.duplicate(self.root,LINK,LINK)['id'],saved['id'])
+            recovered=self.save(id=saved['id'],edition=saved['edition'],coverOnly=True,coverMode='auto')
+            self.assertEqual(recovered['cover'],CUSTOM)
+        self.assertEqual(len(list((self.root/'shares').iterdir())),1)
+
+    def test_preview_untrusted_sources(self):
+        with patch.object(extract,'collect',side_effect=AssertionError):
+            for extra in [dict(reviewedShare=False),dict(link=''),dict(sourceCovers=['javascript:bad']),
+                          dict(source='https://x.com/example/status/123456'),dict(blocks=[dict(kind='import',url=LINK)])]:
+                with self.assertRaises(ValueError):
+                    self.save(**dict({'type':'share','link':LINK,'reviewedShare':True},**extra))
+        self.assertEqual(mobile.cards(self.root),[])
+
+    def test_reviewed_short_link(self):
+        short='https://b23.tv/LINK'
+        link='https://www.bilibili.com/video/BV1234567890/'
+        saved=self.save(type='share',reviewedShare=True,link=link,source=short,author='Original')
+        self.assertEqual(saved['platform'],'哔哩哔哩')
+        self.assertEqual(mobile.duplicate(self.root,short,short)['id'],saved['id'])
+        mobile.build(self.root)
+        self.assertNotIn(short,(self.root/'www'/'content.js').read_text(encoding='utf8'))
+
+    def test_reviewed_long_document(self):
+        def pack(raw):return 'gz1:'+base64.b64encode(gzip.compress(raw)).decode()
+        entry=dict(reviewedShare=True,type='share',title='Long article',link=LINK,
+                   blocks=[extract.para(f'段落 {i} '+'可编辑的长文'*8) for i in range(720)])
+        payload=pack(json.dumps(entry,ensure_ascii=False).encode())
+        mobile.manage(self.root,'保存创作',payload)
+        saved=mobile.cards(self.root)[0]
+        self.assertEqual(len(saved['blocks']),720)
+        self.assertIn('段落 719',saved['body'])
+        for p in (pack(b'a'*1_000_001),'gz1:invalid','gz1:YWJj'):
+            with self.assertRaises(ValueError):mobile.unpack(p)
 
 if __name__=='__main__':unittest.main()
