@@ -5,42 +5,11 @@ window.BlinkCommentAPI=(()=>{
  const base=host+'/rest/v1/blinkman_comments'
  const review=document.getElementById('queue')
  const titles=new Map(window.BLOG.map(x=>[x.id,x.title]))
- let bearer=null,timer
- const login=document.getElementById('moderator')
- function reset(message){
-  clearTimeout(timer)
-  bearer=null
-  login.hidden=false
-  review.replaceChildren()
-  document.getElementById('notice').textContent=''
-  login.querySelector('output').textContent=message
-  document.getElementById('refresh').click()
- }
- if(review){
-  document.getElementById('logout').onclick=()=>{
-   window.BlinkOwner.signOut(bearer)
-   reset('已退出审核。')
-  }
-  window.addEventListener('pagehide',()=>reset('请重新登录。'))
-  login.onsubmit=async e=>{
-   e.preventDefault()
-   const data=new FormData(login),btn=login.querySelector('button')
-   const info=login.querySelector('output')
-   info.textContent='登录中…'
-   btn.disabled=true
-   try{
-    const session=await window.BlinkOwner.signIn(data.get('email'),data.get('password'))
-    bearer=session.token
-    timer=setTimeout(()=>reset('登录已过期，请重新登录。'),session.expires-Date.now())
-    login.hidden=true
-    document.getElementById('refresh').click()
-   }catch{info.textContent='请检查站主账号和网络。'}
-   finally{login.reset();btn.disabled=false}
-  }
- }
+ const owner=window.BlinkOwner
  async function request(query,method='GET',data){
-  const headers={apikey:publishableKey},session=bearer
-  if(review)headers.Authorization='Bearer '+bearer
+  const headers={apikey:publishableKey}
+  if(review)headers.Authorization='Bearer '+await owner.token()
+  if(method==='HEAD')headers.Prefer='count=exact'
   if(data){
    headers['Content-Type']='application/json'
    headers.Prefer=review?'return=representation':'return=minimal'
@@ -48,12 +17,13 @@ window.BlinkCommentAPI=(()=>{
   const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),18000)
   try{
    const res=await fetch(base+'?'+query,{method,headers,body:data?JSON.stringify(data):undefined,redirect:'error',cache:'no-store',credentials:'omit',signal:abort.signal})
-   if(review&&session!==bearer)throw Error()
+   if(review&&!owner.ready())throw Error()
    if(!res.ok){
-    if(review&&[401,403].includes(res.status))reset('登录已过期，请重新登录。')
+    if(review&&[401,403].includes(res.status))await owner.signOut()
     if(res.status===400)throw Error('请检查昵称和评论内容。')
     throw Error('请求失败，请检查权限及网络。')
    }
+   if(method==='HEAD')return Number(res.headers.get('content-range')?.split('/').pop())||0
    return method==='POST'?{state:'pending'}:await res.json()
   }catch(e){
    if(e instanceof TypeError||e.name==='AbortError')throw Error('未收到确认，请稍后再试。')
@@ -62,7 +32,8 @@ window.BlinkCommentAPI=(()=>{
  }
  return async(path,data)=>{
   const args=new URLSearchParams(path)
-  if(review&&!bearer)return {rows:[],counts:{}}
+  if(review&&!owner?.ready())throw Error('请先登录站主账号。')
+  if(review&&args.has('count'))return request('select=id&state=eq.pending&limit=1','HEAD')
   if(data){
    if(!review){
     const nick=data.nick.trim()||'访客'

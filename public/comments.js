@@ -100,21 +100,51 @@
  if(!queue)return
  let state='pending',seq=0
  const info=document.querySelector('#notice')
+ const badge=document.querySelector('#pendingBadge')
+ const panel=document.querySelector('#moderation')
+ const owner=window.BlinkOwner
+ function setBadge(n){
+  badge.hidden=!n
+  badge.textContent=n>99?'99+':String(n||'')
+  badge.setAttribute('aria-label',n+' 条待审评论')
+ }
+ function resetQueue(){
+  ++seq
+  state='pending'
+  info.textContent=''
+  queue.replaceChildren()
+  setBadge(0)
+  document.querySelectorAll('[data-state]').forEach(btn=>{
+   btn.setAttribute('aria-pressed',btn.dataset.state===state)
+   btn.querySelector('span').textContent='0'
+  })
+ }
  function control(label,fn,style){
   const b=el('button',style,label);b.onclick=fn;return b
  }
  async function refresh(){
+  if(!owner?.ready()){resetQueue();return}
   const token=++seq
+  if(panel.hidden){
+   queue.replaceChildren()
+   try{
+    const n=await api('?count')
+    if(token===seq)setBadge(n)
+   }catch{if(token===seq)setBadge(0)}
+   return
+  }
+  if(!queue.childElementCount)queue.append(el('p','cm-empty','正在读取评论…'))
   try{
    const {rows,counts}=await api('?state='+state)
    if(seq!==token)return
+   setBadge(counts.pending)
    document.querySelectorAll('[data-state]').forEach(b=>{
     b.setAttribute('aria-pressed',b.dataset.state===state)
     b.querySelector('span').textContent=counts[b.dataset.state]||0
    })
    const nodes=rows.map(r=>{
     const node=comment(r),link=el('a','from',r.title+' ↗')
-    link.href='./?comments=1#item/'+encodeURIComponent(r.item)
+    link.href='../?comments=1#item/'+encodeURIComponent(r.item)
     link.target='_blank';link.rel='noopener'
     node.prepend(link)
     const tools=el('div','cm-tools')
@@ -134,11 +164,17 @@
    })
    queue.replaceChildren(...nodes)
    if(!rows.length)queue.append(el('p','cm-empty',state==='pending'?'暂时没有需要审核的评论。':'这里还没有评论。'))
-  }catch{info.textContent='加载失败，请刷新重试。'}
+  }catch{
+   if(token===seq)queue.replaceChildren(el('p','cm-empty','加载失败，请刷新重试。'))
+  }
  }
  document.querySelectorAll('[data-state]').forEach(b=>b.onclick=()=>{
   state=b.dataset.state;info.textContent='';queue.replaceChildren();refresh()
  })
  document.querySelector('#refresh').onclick=refresh
- reload=refresh;refresh()
+ document.addEventListener('blink-owner',()=>{resetQueue();refresh()})
+ document.addEventListener('blink-section',()=>{if(!panel.hidden||queue.childElementCount)refresh()})
+ window.addEventListener('pagehide',resetQueue)
+ reload=refresh
+ refresh()
 })()
