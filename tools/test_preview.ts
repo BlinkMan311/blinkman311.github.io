@@ -3,12 +3,47 @@
 import assert from 'node:assert/strict'
 const serve=Deno.serve
 Deno.serve=(()=>{}) as unknown as typeof serve
-const {parseArticle,readPage,identify,url,handle}=await import('./preview.ts')
+const {parseArticle,readPage,readReply,identify,url,handle}=await import('./preview.ts')
 Deno.serve=serve
 
 const wx='https://mp.weixin.qq.com/s/example'
 const bidi='https://www.bilibili.com/video/BV1234567890/'
 const snap=(link:string,html:string)=>({link,html,kind:''})
+function bytes(s:string,step=3){
+ const src=new TextEncoder().encode(s)
+ let pos=0
+ return {async read(buf:Uint8Array){
+  if(pos===src.length)return null
+  const n=Math.min(src.length-pos,step,buf.length)
+  buf.set(src.subarray(pos,pos+n));pos+=n
+  return n
+ }}
+}
+const ok='HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=UTF-8\r\n'
+Deno.test('TLS reader accepts fragmented, fixed-length, chunked and EOF-delimited pages',async()=>{
+ const page='HTTP/1.1 103 Early Hints\r\nLink: </style>\r\n\r\n'+ok+
+  'Transfer-Encoding: chunked\r\nSet-Cookie: ignore\r\n\r\n3;foo=bar\r\nabc\r\n6\r\n你好\r\n0\r\nExtra: discard\r\n\r\n'
+ for(const n of [1,7,13,500]){
+  const res=await readReply(bytes(page,n))
+  assert.equal(res.status,200)
+  assert.equal(res.headers.get('set-cookie'),null)
+  assert.equal(await res.text(),'abc你好')
+ }
+ const plain='a'.repeat(102400)
+ assert.equal(await (await readReply(bytes(ok+'Content-Length: 102400\r\n\r\n'+plain,20000))).text(),plain)
+ assert.equal(await (await readReply(bytes(ok+'\r\n'+plain,1000))).text(),plain)
+})
+Deno.test('TLS reader returns only redirect or media headers and rejects ambiguous and oversized data',async()=>{
+ const redirect=await readReply(bytes('HTTP/1.1 302 Found\r\nLocation: /next\r\n\r\nunused'))
+ assert.equal(redirect.headers.get('location'),'/next')
+ assert.equal(redirect.body,null)
+ assert.equal((await readReply(bytes('HTTP/1.1 200 OK\r\nContent-Type: image/webp\r\n\r\nignored'))).body,null)
+ for(const response of ['Transfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\nabc','Content-Length: 4\r\n\r\nab',
+   'Transfer-Encoding: chunked\r\n\r\nZ\r\n','Transfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n','Content-Length: 4\r\nContent-Length: 5\r\n\r\nabcde'])
+  await assert.rejects(readReply(bytes(ok+response)),{reason:'response'})
+ await assert.rejects(readReply(bytes(ok+'Content-Length: 6000001\r\n\r\n')),{reason:'length'})
+ await assert.rejects(readReply(bytes(ok+'Transfer-Encoding: chunked\r\n\r\nFFFFFF\r\n')),{reason:'length'})
+})
 Deno.test('article and public cover, safe rich text, no raw HTML',()=>{
  const html='<meta property="og:image" content="/logo.jpg"><meta name="twitter:image" content="//cdn.example.org/cover.png">'+
   '<title>Title</title><article><h1>Title</h1><p>Test <b>title</b></p><script>no</script>'+
