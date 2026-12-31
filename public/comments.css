@@ -1,0 +1,49 @@
+.comments{scroll-margin-top:85px;margin:32px 0 24px;padding-top:26px;border-top:1px solid var(--line);font-size:15px}
+.cm-title,.who,.cm-foot,.cm-tools,.review header,.review-title,.review nav{display:flex;align-items:center;gap:10px}
+.cm-title{margin-bottom:16px;color:var(--accent)}
+.cm-title h2{font-size:20px;color:var(--ink)}
+.total,.demo,.cm-title small,.review header small{font-size:12px;padding:2px 7px;border-radius:6px;color:var(--accent);background:var(--well)}
+.cm-title small,.review header small{margin-left:auto;color:var(--soft)}
+.comments form{border:1px solid var(--line);padding:14px;border-radius:15px;background:var(--layer)}
+.comments form:focus-within{border-color:var(--accent)}
+.comments textarea,.comments input{font:inherit;color:inherit;outline:none;background:transparent;min-width:0}
+.comments textarea{display:block;width:100%;resize:vertical;border:none;min-height:78px;line-height:1.65}
+.comments input{flex:1;border-radius:6px;font-size:14px}
+.comments textarea::placeholder,.comments input::placeholder{color:var(--soft)}
+.cm-foot{border-top:1px solid var(--line);padding-top:12px;margin-top:10px;gap:12px}
+.cm-foot output,.feedback,.who time,.help,.cm-empty{color:var(--soft);font-size:13px}
+.cm-foot output{font:12px var(--mono);white-space:nowrap}
+.comments button,.review button{font-size:14px;background:var(--well);padding:9px 15px;border-radius:10px;font-weight:600}
+.comments button,.review .approve,.review nav [aria-pressed=true]{background:var(--royal);color:white}
+[data-palette=hot] .comments button{color:#250505}
+.comments button:disabled{opacity:.6}
+.feedback{margin:10px 2px 6px;min-height:20px}
+.cm-empty{text-align:center;padding:32px 0}
+.reply{padding:22px 0;border-bottom:1px solid var(--line)}
+.who{gap:9px}
+.who strong{font-size:15px;overflow-wrap:anywhere}
+.avatar{width:32px;height:32px;display:grid;place-items:center;border-radius:50%;color:var(--accent);font-weight:600;background:var(--active);flex:none}
+.who time{margin-left:auto;white-space:nowrap;font-size:12px}
+.message{margin:5px 0 0 41px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.78;font-size:15px}
+.review main{max-width:700px;width:91%;margin:0 auto;padding:24px 0 70px}
+.review header{padding-bottom:20px;border-bottom:1px solid var(--line)}
+.review-title{justify-content:space-between;margin:24px 0 5px}
+.review h1{font-size:27px}
+.review nav{margin:19px 0 0;background:var(--rail);padding:4px;border-radius:13px;gap:4px}
+.review nav button{flex:1;background:transparent;padding:10px 4px}
+.review nav span{font:13px var(--mono)}
+.review .from{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;color:var(--accent);margin-bottom:14px}
+.cm-tools{margin-top:16px;justify-content:flex-end}
+.cm-tools button{min-width:74px}
+.review #notice:not(:empty){margin:14px 0 0;font-size:14px;color:var(--accent)}
+@media(max-width:460px){.comments form{padding:12px}.cm-foot{gap:8px}.cm-foot button{padding:9px 12px}.message{margin:10px 0 0}.who strong{font-size:14px}.review nav button{font-size:13px}}
+@media(prefers-color-scheme:dark){.review{color-scheme:dark;--ink:#f4f7ff;--soft:#a6b8d8;--paper:#0c1323;--rail:#101a30;--accent:#97baff;--line:#283a5b;--well:#1c2b49;--active:#203760}}
+
+.nick-field{display:flex;align-items:center;min-width:0;flex:1}
+.comments .nick-field input{width:0;min-height:38px;flex:1}
+.comments .nick-field .forget-nick{width:34px;height:36px;padding:0;flex:none;background:none;color:var(--soft);font-size:20px}
+.comments .nick-field .forget-nick:hover{background:var(--well);color:var(--accent)}
+.cm-foot button[type=submit]{flex:none}
+@media(max-width:355px){.cm-foot{flex-wrap:wrap}.nick-field{flex-basis:100%}.cm-foot output{margin-right:auto}}
+
+#moderator{margin:20px 0;max-width:26rem}#moderator button,#logout{border-radius:10px;font-weight:600;padding:10px 16px;background:var(--well);color:var(--accent)}#moderator button{background:#1d4ed8;color:white}#moderator output{display:block;color:var(--soft);margin-top:10px}#logout{margin-top:12px}#moderator input{display:block;padding:10px;background:var(--rail);width:100%;border-radius:8px;margin:5px 0 14px}#moderator:not([hidden])~*{display:none}

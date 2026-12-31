@@ -20,6 +20,7 @@ function render(blocks,prefix='',edit=false){
   const k=b.kind
   if(k==='hr')return '<hr>'
   if(Object.hasOwn(names,k)){
+   if(window.BlinkFiles?.isLocal(b.url))return window.BlinkFiles.element(b)
    const u=k==='image'?pic(b.url,prefix):url(b.url)
    if(!u)return ''
    const title=esc(b.title||names[k])
@@ -27,7 +28,7 @@ function render(blocks,prefix='',edit=false){
    if(edit)return '<figure contenteditable="false" data-kind="'+k+'" data-url="'+esc(b.url)+'" data-title="'+esc(b.title)+'">'+item+'</figure>'
    const caption=b.title?'<figcaption>'+title+'</figcaption>':''
    if(k==='image')return '<figure>'+a(u,'<img loading="lazy" referrerpolicy="no-referrer" alt="'+title+'" src="'+esc(u)+'">')+caption+'</figure>'
-   if((k==='video'||k==='audio')&&/^https:/.test(u)&&/\.(mp4|webm|m4v|mp3|m4a|wav|ogg)(?:[?#]|$)/i.test(u)){
+   if((k==='video'||k==='audio')&&/^https:/.test(u)&&/\.(mp4|webm|mov|m4v|mp3|m4a|aac|wav|ogg|opus|flac)(?:[?#]|$)/i.test(u)){
     return '<figure><'+k+' controls playsinline preload="none" src="'+esc(u)+'"></'+k+'><figcaption>'+a(u,title+' ↗')+'</figcaption></figure>'
    }
    return '<div class="bm-attach">'+a(u,item)+'</div>'
