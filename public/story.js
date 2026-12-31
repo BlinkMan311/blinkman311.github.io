@@ -5,7 +5,7 @@ function url(s){
   if(!s||!/^(https?):\/\/[^\s<>"'\\]+$/i.test(s))return ''
   try{const u=new URL(s);return u.username||u.password?'':u.href}catch{return ''}
 }
-const pic=(s,prefix='')=>/^[a-z0-9_-]+\.(png|jpe?g|webp)$/i.test(s)?prefix+s:url(s)
+const pic=(s,prefix='')=>/^[a-z0-9_-]+\.(png|jpe?g|webp|avif|gif)$/i.test(s)?prefix+s:url(s)
 const a=(u,t)=>'<a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+t+'</a>'
 const names={image:'图片',file:'文件',video:'视频',audio:'音频',link:'链接'}
 function runs(rs){
@@ -15,9 +15,74 @@ function runs(rs){
   return url(r.href)?a(url(r.href),t):t
  }).join('')
 }
+function player(raw){
+ const safe=url(raw)
+ if(!safe)return ''
+ const u=new URL(safe),host=u.hostname.toLowerCase(),path=u.pathname
+ const on=d=>host===d||host.endsWith('.'+d)
+ if(on('bilibili.com')){
+  const b=path.match(/\/video\/(BV[\w]{10}|av\d+)(?:\/|$)/i)?.[1]||u.searchParams.get('bvid')
+  if(b&&/^(?:BV\w{10}|av\d+)$/i.test(b)){
+   const page=Math.max(1,Math.min(9999,parseInt(u.searchParams.get('p'),10)||1))
+   return 'https://player.bilibili.com/player.html?'+(b.startsWith('av')?'aid='+b.slice(2):'bvid='+b)+'&page='+page+'&autoplay=0&danmaku=0'
+  }
+ }
+ if(on('youtube.com')||on('youtube-nocookie.com')||host==='youtu.be'){
+  const id=host==='youtu.be'?path.split('/')[1]:u.searchParams.get('v')||path.match(/^\/(?:embed|shorts|live)\/([^/]+)/)?.[1]
+  if(/^[\w-]{11}$/.test(id||''))return 'https://www.youtube-nocookie.com/embed/'+id
+ }
+ if(on('x.com')||on('twitter.com')){
+  const id=path.match(/\/status(?:es)?\/(\d{5,25})(?:\/|$)/)?.[1]
+  if(id)return 'https://platform.twitter.com/embed/Tweet.html?dnt=true&lang=zh-cn&id='+id
+ }
+ if(on('vimeo.com')){
+  const id=path.match(/^\/(?:video\/)?(\d+)\/?$/)?.[1]
+  if(id)return 'https://player.vimeo.com/video/'+id+'?dnt=1'
+ }
+ return ''
+}
+function mediaKind(raw){
+ const safe=url(raw)
+ if(!safe)return ''
+ const u=new URL(safe)
+ if(player(safe))return 'video'
+ if(/\.(?:png|jpe?g|avif|webp|gif|bmp)$/i.test(u.pathname)||/^(?:png|jpe?g|avif|webp|gif)$/i.test(u.searchParams.get('format')||''))return 'image'
+ if(/\.(?:mp4|webm|m4v|mov|ogv)$/i.test(u.pathname))return 'video'
+ if(/\.(?:wav|ogg|opus|flac|mp3|m4a|aac)$/i.test(u.pathname))return 'audio'
+ return ''
+}
+function firstImage(x){
+ return x.blocks?.find(b=>b.kind==='image'&&b.url)?.url||x.gallery?.[0]||''
+}
+function coverFor(x){
+ if(x.coverMode==='custom'&&x.cover)return x.cover
+ if(x.coverMode==='auto'||x.blocks||x.type==='post'&&/^(coast|night|dusk)\.png$/.test(x.cover||'')){
+  if(!x.coverMode&&x.cover&&!/^(coast|night|dusk)\.png$/.test(x.cover))return x.cover
+  return firstImage(x)
+ }
+ return x.cover||firstImage(x)
+}
+function media(b,u,k,title){
+ const caption=b.title?'<figcaption>'+title+'</figcaption>':''
+ const embed=k==='video'?player(u):''
+ if(embed){
+  const tweet=embed.startsWith('https://platform.twitter.com/')
+  return '<figure class="bm-frame'+(tweet?' bm-tweet':'')+'"><iframe src="'+esc(embed)+'" title="'+title+'" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>'+caption+'</figure>'
+ }
+ const src=esc(u),note='<span class="bm-unavailable" hidden>暂时无法显示'+names[k]+'，请稍后重试。</span>'
+ if(k==='image')return '<figure class="bm-inline"><img src="'+src+'" alt="'+title+'" decoding="async" loading="lazy" referrerpolicy="no-referrer">'+note+caption+'</figure>'
+ return '<figure class="bm-inline"><'+k+' controls playsinline preload="metadata" src="'+src+'"></'+k+'>'+note+caption+'</figure>'
+}
+document.addEventListener('error',event=>{
+ const node=event.target
+ if(!node.matches?.('.bm-inline img,.bm-inline video,.bm-inline audio'))return
+ node.hidden=true
+ const info=node.parentNode.querySelector('.bm-unavailable')
+ if(info)info.hidden=false
+},true)
 function render(blocks,prefix='',edit=false){
  return blocks.map(b=>{
-  const k=b.kind
+  const k=!edit&&b.kind==='link'?mediaKind(b.url)||'link':b.kind
   if(k==='hr')return '<hr>'
   if(Object.hasOwn(names,k)){
    if(window.BlinkFiles?.isLocal(b.url))return window.BlinkFiles.element(b)
@@ -26,11 +91,7 @@ function render(blocks,prefix='',edit=false){
    const title=esc(b.title||names[k])
    const item='<span class="bm-resource"><small>'+names[k]+'</small><strong>'+title+'</strong><i>↗</i></span>'
    if(edit)return '<figure contenteditable="false" data-kind="'+k+'" data-url="'+esc(b.url)+'" data-title="'+esc(b.title)+'">'+item+'</figure>'
-   const caption=b.title?'<figcaption>'+title+'</figcaption>':''
-   if(k==='image')return '<figure>'+a(u,'<img loading="lazy" referrerpolicy="no-referrer" alt="'+title+'" src="'+esc(u)+'">')+caption+'</figure>'
-   if((k==='video'||k==='audio')&&/^https:/.test(u)&&/\.(mp4|webm|mov|m4v|mp3|m4a|aac|wav|ogg|opus|flac)(?:[?#]|$)/i.test(u)){
-    return '<figure><'+k+' controls playsinline preload="none" src="'+esc(u)+'"></'+k+'><figcaption>'+a(u,title+' ↗')+'</figcaption></figure>'
-   }
+   if(['image','video','audio'].includes(k))return media(b,u,k,title)
    return '<div class="bm-attach">'+a(u,item)+'</div>'
   }
   const tag=({p:'p',h2:'h2',h3:'h3',quote:'blockquote',li:'p',caption:'p',code:'pre'})[k]
@@ -51,9 +112,8 @@ function legacy(s){
  })
 }
 function page(x,prefix=''){
- const work=x.type==='work',image=pic(x.cover,prefix)
- const hero=work&&image&&!x.blocks?.some(b=>b.kind==='image'&&b.url===x.cover)?'<figure><img src="'+esc(image)+'" alt=""></figure>':''
- return '<article class="bm-article"><h1>'+esc(x.title)+'</h1><div class="bm-author"><img src="'+prefix+'cat.svg" alt="">Blinkman <time>'+esc(x.date.replaceAll('-','.'))+'</time><span>'+esc(x.tag)+'</span></div>'+hero+render(x.blocks||legacy(x.body),prefix)+(url(x.link)?'<div class="bm-origin">'+a(url(x.link),work?'打开作品 ↗':'阅读原文 ↗')+'</div>':'')+'</article>'
+ const work=x.type==='work'
+ return '<article class="bm-article"><h1>'+esc(x.title)+'</h1><div class="bm-author"><img src="'+prefix+'cat.svg" alt="">Blinkman <time>'+esc(x.date.replaceAll('-','.'))+'</time><span>'+esc(x.tag)+'</span></div>'+render(x.blocks?.length?x.blocks:legacy(x.body),prefix)+(url(x.link)?'<div class="bm-origin">'+a(url(x.link),work?'打开作品 ↗':'阅读原文 ↗')+'</div>':'')+'</article>'
 }
-return {names,render,legacy,page,url,pic,esc}
+return {names,render,legacy,page,url,pic,esc,player,mediaKind,firstImage,coverFor}
 })()

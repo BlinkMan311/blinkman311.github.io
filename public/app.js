@@ -1,5 +1,5 @@
 'use strict'
-const $=s=>document.querySelector(s),page=$('#page'),blog=window.BLOG.slice().sort((a,b)=>b.date.localeCompare(a.date))
+const $=s=>document.querySelector(s),page=$('#page'),blog=window.BLOG.slice().sort((a,b)=>b.date.localeCompare(a.date)||String(b.created||b.id.match(/^m(\d+)$/)?.[1]||'').localeCompare(String(a.created||a.id.match(/^m(\d+)$/)?.[1]||'')))
 const posts=blog.filter(x=>x.type==='post'),works=blog.filter(x=>x.type==='work')
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const backgrounds=['coast.png','dusk.png','night.png']
@@ -10,11 +10,13 @@ const desk=`<svg viewBox="0 0 60 48" shape-rendering="crispEdges"><path fill="#5
 const tag=x=>`<span class="tag">${esc(x.tag)}</span>`
 const stamp=x=>`<div class="stamp">${tag(x)} <time>${esc(x.date.replaceAll('-','.'))}</time></div>`
 function thumb(x){
-if(/^[a-zA-Z0-9_-]+\.(webp|jpg|jpeg|png)$/.test(x.cover)&&!backgrounds.includes(x.cover))return '<div class="thumb bm-photo" style="background-image:url('+x.cover+')"></div>' 
-if(x.cover==='desk')return '<div class="thumb desk">'+desk+'</div>'
-if(x.cover==='palette')return '<div class="thumb"><div class="stripes">'+palettes[0].map(c=>'<i style="background:'+c+'"></i>').join('')+'</div></div>'
-const src=backgrounds.includes(x.cover)||/^data:image\/(webp|jpeg|png);base64,[a-z0-9+/=]+$/i.test(x.cover)?x.cover:backgrounds[0]
-return `<div class="thumb" style="background-image:url(${src})">${x.id==='clock'?'<span class="time"></span>':''}</div>`}
+const image=BlinkStory.coverFor(x)
+if(!image)return ''
+if(x.id==='clock'&&backgrounds.includes(image))return '<div class="thumb" style="background-image:url('+image+')"><span class="time"></span></div>'
+if(image==='desk')return '<div class="thumb desk">'+desk+'</div>'
+if(image==='palette')return '<div class="thumb"><div class="stripes">'+palettes[0].map(c=>'<i style="background:'+c+'"></i>').join('')+'</div></div>'
+const src=valid(image)?image:BlinkStory.pic(image)
+return src?'<div class="thumb bm-photo"><img loading="lazy" decoding="async" src="'+esc(src)+'" alt="" referrerpolicy="no-referrer"></div>':''}
 function modes(hero=false,clock=false){return '<div class="modes">'+names.slice(0,clock?4:3).map((n,i)=>`<button data-scene="${i}" title="${n}" aria-label="${n}">${hero?'<svg viewBox="0 0 24 24">'+symbols[i]+'</svg>':n}</button>`).join('')+'</div>'}
 function paint(n){const p=$('.poster');if(!p)return
 let h=new Date().getHours(),k=n===3?(h<6||h>=19?2:h>=17?1:0):n
@@ -40,7 +42,14 @@ for(let m of s.matchAll(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)|https?:\/\/[^\s<
 const [raw,name,href]=m,url=href||raw;h+=esc(s.slice(last,m.index))+(safe(url)?`<a rel="noopener noreferrer" target="_blank" href="${esc(url)}">${esc(name||url)}</a>`:esc(raw));last=m.index+raw.length}
 return h+esc(s.slice(last))}
 const prose=x=>'<div class="prose">'+x.body.trim().split(/\n\s*\n/).map(p=>{const [f,...a]=p.split('\n');return f.startsWith('## ')?'<h2>'+esc(f.slice(3))+'</h2>'+(a.length?'<p>'+links(a.join('\n'))+'</p>':''):'<p>'+links(p)+'</p>'}).join('')+'</div>'
-const cover=x=>valid(x.cover)?`<img decoding="async" loading="lazy" src="${x.cover}" alt="${esc(x.title)}">`:thumb(x)
+const cover=x=>thumb(x)
+document.addEventListener('error',event=>{
+ const img=event.target
+ if(!img.matches?.('.thumb.bm-photo img'))return
+ const container=img.closest('.card,.entry')
+ container?.classList.add('text-only')
+ ;(img.closest('.media')||img.closest('.thumb'))?.remove()
+},true)
 
 const shapes={
   palette:'<path d="M12 3a9 9 0 1 0 0 18c3 0-1-5 3-5h2c6 0 5-13-5-13Z"/><path stroke-width="3" d="M7 12h.1M10 8h.1M15 8h.1M17 12h.1"/>',
@@ -71,8 +80,8 @@ let chosen=3, saved=new Set(),limit=12,layout=read('blinkLayout','grid')==='list
 let theme=read('blinkTheme','auto'),order=read('blinkOrder','new'),filter='',route='',item,toastTimer
 try{saved=new Set(JSON.parse(read('blinkStars','[]')))}catch{}
 const sources=[...new Set(shares.map(x=>x.platform))].sort((a,b)=>['X','哔哩哔哩','微信公众号'].indexOf(a)-['X','哔哩哔哩','微信公众号'].indexOf(b))
-const navs={home:'分享',posts:'文章',works:'作品',stars:'收藏',about:'关于'}
-const countSaved=()=>shares.filter(x=>saved.has(x.id)).length
+const navs={home:'首页',posts:'文章',works:'作品',stars:'收藏',about:'关于'}
+const countSaved=()=>blog.filter(x=>saved.has(x.id)).length
 const dateScene=()=>{const h=new Date().getHours();return h<6||h>=19?2:h>=17?1:0}
 const clockEpoch=Math.floor(Date.now()/60000)*60
 function tick(){
@@ -136,11 +145,12 @@ const flight=`<svg class="flight" aria-hidden="true" viewBox="0 0 90 30" fill="n
  <path class="trail" d="M2 20C20 30 41 12 30 10S24 35 59 15" stroke-dasharray="2 4"/>
  <path d="M62 12 86 3 76 25 72 16Z M72 16 86 3"/>
 </svg>`
-const byline=x=>`<div class="byline"><i title="${esc(x.platform)}" aria-label="${esc(x.platform)}">${Object.hasOwn(logos,x.platform)?logos[x.platform]:logos['网页']}</i><span>${esc(x.author||x.platform)}</span><em>·</em><time>${fmt(x)}</time></div>`
+const byline=x=>x.type!=='share'?`<div class="byline"><i>${glyph(x.type==='work'?'works':'posts')}</i><span>Blinkman · ${x.type==='work'?'作品':'文章'}</span><em>·</em><time>${fmt(x)}</time></div>`:`<div class="byline"><i title="${esc(x.platform)}" aria-label="${esc(x.platform)}">${Object.hasOwn(logos,x.platform)?logos[x.platform]:logos['网页']}</i><span>${esc(x.author||x.platform)}</span><em>·</em><time>${fmt(x)}</time></div>`
 function card(x){
- const play=x.video||x.platform==='哔哩哔哩'
+ const image=cover(x),play=x.video||x.platform==='哔哩哔哩'||x.blocks?.some(b=>b.kind==='video')
+ if(!image)return '<article class="card text-only" data-key="'+esc(x.id)+'"><div class="copy"><h2><a href="'+ref(x)+'">'+esc(x.title)+'</a></h2>'+star(x)+'</div></article>'
  return `<article class="card" data-key="${esc(x.id)}">
-  <a class="media" tabindex="-1" aria-hidden="true" href="${ref(x)}">${cover(x)}${play?'<span class="play">'+icon('<path d="M8 5v14l11-7Z" fill="currentColor"/>')+'</span>':''}</a>
+  <a class="media" tabindex="-1" aria-hidden="true" href="${ref(x)}">${image}${play?'<span class="play">'+icon('<path d="M8 5v14l11-7Z" fill="currentColor"/>')+'</span>':''}</a>
   <div class="copy">
    <div class="top">${byline(x)}${star(x)}</div>
    <h2><a href="${ref(x)}">${esc(x.title)}</a></h2>
@@ -149,9 +159,9 @@ function card(x){
   </div>
  </article>`
 }
-const groupTitle=()=>route==='stars'?'我的收藏':filter||'全部分享'
+const groupTitle=()=>route==='stars'?'我的收藏':filter||'全部动态'
 function feed(){
- const empty=route==='stars'?'收藏过的分享会出现在这里，保存在当前浏览器。':'这里还没有分享。'
+ const empty=route==='stars'?'收藏过的内容会出现在这里，保存在当前浏览器。':'这里还没有内容。'
  return `<section class="feed${route==='home'?' landing':''}">
  <div class="bar">
  <h2>${esc(groupTitle())}<span id="count" aria-live="polite"></span>${route==='home'?flight:''}</h2>
@@ -159,11 +169,11 @@ function feed(){
  <button id="sort" aria-expanded="false" aria-controls="order">${glyph('sort')}<span></span>${glyph('down')}</button>
  <div id="order" hidden><button data-order="new">最新发布${glyph('check')}</button><button data-order="old">最早发布${glyph('check')}</button></div></div>
  <div class="switch"><button data-layout="grid" aria-label="卡片视图" title="卡片视图">${tiles}</button><button data-layout="list" aria-label="列表视图" title="列表视图">${lines}</button></div></div>
- <section id="cards"></section><div class="empty" hidden>${flag}<p>${empty}</p><a href="#home">浏览全部分享</a></div>
+ <section id="cards"></section><div class="empty" hidden>${flag}<p>${empty}</p><a href="#home">浏览全部动态</a></div>
  <button id="more" hidden>加载更多</button></section>`
 }
 function populate(animate=false){
- const a=shares.filter(x=>route==='stars'?saved.has(x.id):!filter||x.platform===filter)
+ const a=blog.filter(x=>route==='stars'?saved.has(x.id):!filter||x.platform===filter)
  if(order==='old')a.reverse()
  const cards=$('#cards')
  $('#count').textContent=a.length
@@ -176,17 +186,31 @@ function populate(animate=false){
  all('[data-layout]').forEach(b=>b.setAttribute('aria-pressed',layout===b.dataset.layout))
  if(old)rearrange(old)
 }
-const collection=(name,items)=>`<section class="collection"><h1>${name}<sup>${items.length}</sup></h1>${items.map(x=>`<a class="entry" href="${ref(x)}">${thumb(x)}<div>${stamp(x)}<h2>${esc(x.title)}</h2><p>${esc(x.summary)}</p></div>${glyph('arrow')}</a>`).join('')||'<p>还没有发布内容。</p>'}</section>`
+function collection(name,items){
+ const entries=items.map(x=>{
+  const image=thumb(x)
+  return '<a class="entry'+(image?'':' text-only')+'" href="'+ref(x)+'">'+image+'<div>'+(image?stamp(x):'')+'<h2>'+esc(x.title)+'</h2>'+(image&&x.summary&&x.summary!==x.title?'<p>'+esc(x.summary)+'</p>':'')+'</div>'+glyph('arrow')+'</a>'
+ }).join('')
+ return '<section class="collection"><h1>'+name+'<sup>'+items.length+'</sup></h1>'+(entries||'<p>还没有发布内容。</p>')+'</section>'
+}
 function detail(x){
 if(!x)return '<h1>没有找到这一页</h1><a class="back" href="#home">返回首页</a>'
 let w=x.type==='work',clock=x.id==='clock',tool=clock||x.id==='palette',s=x.type==='share'
-if(!tool&&!s&&(x.blocks||!w)){
- const back=w?'<a class="back" href="#works">返回作品列表</a>':'<a class="back" href="#posts">返回文章列表</a>'
- return back+BlinkStory.page(x)+'<button id="progress" title="回到顶部" aria-label="回到顶部"><span></span></button>'
+const back='<a class="back" href="'+esc(returnTo)+'">返回'+(returnTo==='#works'?'作品列表':returnTo==='#posts'?'文章列表':returnTo==='#stars'?'我的收藏':'首页')+'</a>'
+if(!tool&&!s){
+
+ return '<div class="bm-reading-top">'+back+star(x)+'</div>'+BlinkStory.page(x)+'<button id="progress" title="回到顶部" aria-label="回到顶部"><span></span></button>'
 }
-let art=tool?`<div class="poster">${clock?'<div class="time"></div>':''}</div>${modes(false,clock)}${clock?'':'<div id="colors" class="swatches"></div><output id="notice"></output>'}`:thumb(x)
-if(!s&&x.gallery)art+='<div class="full">'+x.gallery.filter(valid).map(u=>'<img alt="附图" src="'+u+'">').join('')+'</div>';if(s)art='<div class="full">'+(x.video&&/^[\w-]+\.mp4$/.test(x.video)?`<video src="${x.video}" muted poster="${valid(x.cover)?x.cover:''}" controls loop playsinline preload="none"></video>`:cover(x))+(x.gallery||[]).filter(valid).map(u=>`<img src="${u}" alt="帖子附图" loading="lazy">`).join('')+'</div>'
-return `<a class="back" href="${s?returnTo:w?'#works':'#posts'}">返回${s?'分享':w?'作品':'文章'}列表</a>${s?'<div class="top">'+byline(x)+star(x)+'</div>':''}<h1>${esc(x.title)}</h1>${stamp(x)}${art}${x.blocks?'<div class="bm-article">'+BlinkStory.render(x.blocks)+'</div>':prose(x)}${safe(x.link)?'<a class="action" target="_blank" rel="noopener noreferrer" href="'+esc(x.link)+'">'+(s?'在 '+esc(x.platform)+' 查看原文':'访问作品')+'</a>':''}<button id="progress" title="回到顶部" aria-label="回到顶部"><span></span></button>`}
+let art=tool?`<div class="poster">${clock?'<div class="time"></div>':''}</div>${modes(false,clock)}${clock?'':'<div id="colors" class="swatches"></div><output id="notice"></output>'}`:''
+if(s&&!x.blocks?.length){
+ const movie=x.video&&/^[\w-]+\.mp4$/.test(x.video)
+ const clip=BlinkStory.player(x.link)
+ if(movie)art='<div class="full"><video src="'+esc(x.video)+'" controls playsinline preload="metadata"></video></div>'
+ else if(clip)art='<div class="bm-article">'+BlinkStory.render([{kind:'video',url:x.link}])+'</div>'
+ const photos=x.media||(clip||movie?x.gallery:[x.cover,...(x.gallery||[])])
+ if(photos?.length)art+='<div class="bm-article">'+BlinkStory.render(photos.filter(Boolean).map(url=>({kind:'image',url})))+'</div>'
+}
+return `${back}${s?'<div class="top">'+byline(x)+star(x)+'</div>':''}<h1>${esc(x.title)}</h1>${stamp(x)}${art}${x.blocks?.length?'<div class="bm-article">'+BlinkStory.render(x.blocks)+'</div>':prose(x)}${safe(x.link)?'<a class="action" target="_blank" rel="noopener noreferrer" href="'+esc(x.link)+'">'+(s?'来源 · '+esc(x.platform):'访问作品')+'</a>':''}<button id="progress" title="回到顶部" aria-label="回到顶部"><span></span></button>`}
 function progress(){let b=$('#progress');if(!b)return;let d=document.documentElement.scrollHeight-innerHeight,n=Math.min(100,Math.max(0,Math.round(scrollY/Math.max(d,1)*100)));b.hidden=d<60;b.style.setProperty('--angle',n*3.6+'deg');b.firstChild.textContent=n+'%'}
 window.addEventListener('scroll',progress,{passive:true});window.addEventListener('resize',progress);document.addEventListener('load',progress,true)
 
@@ -196,18 +220,18 @@ function render(){
  let key,id
  try{[key,id]=location.hash.slice(1).split('/').map(decodeURIComponent)}catch{}
  if(key==='page')key='home'
- if(['home','source','stars'].includes(route)&&key==='item'){
+ if(['home','source','stars','posts','works'].includes(route)&&key==='item'){
   position=scrollY
   returnTo=route==='source'?'#source/'+encodeURIComponent(filter):'#'+route
  }
- if(key==='item'&&!['home','source','stars','item'].includes(route)){position=0;returnTo='#home'}
+ if(key==='item'&&!['home','source','stars','posts','works','item'].includes(route)){position=0;returnTo='#home'}
  if(!restore&&key!=='item')limit=12
  if(document.body.classList.contains('drawer'))setDrawer(false)
  route=key==='source'&&sources.includes(id)?'source':Object.hasOwn(navs,key)||key==='item'?key:'home'
  filter=route==='source'?id:''
  item=route==='item'?blog.find(x=>x.id===id):null
  const section=item?(item.type==='post'?'posts':item.type==='work'?'works':returnTo==='#stars'?'stars':'home'):route
- const src=item?.type==='share'?returnTo:route==='source'?'#source/'+encodeURIComponent(filter):'#'+section
+ const src=item?returnTo:route==='source'?'#source/'+encodeURIComponent(filter):'#'+section
  all('#rail nav a').forEach(a=>{
   if(a.hash===src)a.setAttribute('aria-current','page')
   else a.removeAttribute('aria-current')
@@ -219,7 +243,7 @@ function render(){
  `<article class="about"><img src="cat.svg" alt=""><h1>你好，我是 Blinkman。</h1><p>我喜欢在网上闲逛，把值得再看一眼的东西收进这里。点开分享，可以读到我的摘记，也可以沿着原文链接找到作者。</p><p>有时我也写文章，做一些小作品。侧栏里的海岸时钟就来自这里，它会跟着你当地的时间，从白天走到夜里。</p><a class="action" href="#posts">读文章 ${glyph('arrow')}</a> <a class="action" href="#works">看作品 ${glyph('arrow')}</a></article>`:
  `<section class="inner">${detail(item)}</section>`
  if(isFeed)populate()
- if(item){remember(item.id);window.mountComments?.($('.inner'),item.id)}
+ if(item){remember(item.id);window.mountReactions?.($('.inner'),item);window.mountComments?.($('.inner'),item.id)}
  if(route==='home'&&!inkDrawn){
   $('.flight').classList.add('draw')
   inkDrawn=true
@@ -237,7 +261,7 @@ function render(){
   const link=$('.inner .action')
   if(link)link.insertAdjacentHTML('beforeend',glyph('arrow'))
  }
- window.scrollTo(0,restore&&isFeed?position:0);restore=false;progress()
+ window.scrollTo(0,restore?position:0);restore=false;progress()
  if(isFeed&&old.size)rearrange(old)
 }
 function sortOpen(on){
