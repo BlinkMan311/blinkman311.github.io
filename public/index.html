@@ -7,14 +7,20 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; media-src 'self' https:; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'">
 <title>Blinkman · 灵感收集簿</title>
 <meta name="description" content="Blinkman 的灵感收集簿，分享值得再看一眼的东西，也写文章，做些小作品。">
-<link rel="icon" href="cat.svg">
-<link rel="stylesheet" href="story.css?v=1">
-<link rel="stylesheet" href="style.css?v=journal1">
+<link rel="icon" href="cat.svg?v=royal1">
+<link rel="stylesheet" href="story.css?v=royal1">
+<link rel="stylesheet" href="style.css?v=royal1">
 <script src="content.js" defer></script>
 <script src="story.js?v=1" defer></script>
 <script src="app.js?v=journal1" defer></script>
 </head>
 <body>
+<!-- Keep the ink drawing intact and map its warm highlights to royal blue. -->
+<svg class="theme-filter" aria-hidden="true" width="0" height="0" focusable="false">
+  <filter id="royal-ink" color-interpolation-filters="sRGB">
+    <feColorMatrix type="matrix" values="0 0 1 0 0   0 .72 .28 0 0   .88 .12 0 0 0   0 0 0 1 0"/>
+  </filter>
+</svg>
 <a href="#page" class="skip">跳到正文</a>
 <header class="mobile">
 <button id="openNav" aria-label="打开导航" aria-controls="rail" aria-expanded="false" data-glyph="menu"></button>
