@@ -70,10 +70,25 @@ function coverFor(x){
  }
  return x.cover||firstImage(x)
 }
+function wechatPreview(b){
+ if(!player(b.url)?.startsWith('https://mp.weixin.qq.com/'))return {}
+ const article=url(b.article),poster=url(b.poster)
+ if(!/^https:\/\/mp\.weixin\.qq\.com\/s(?:\/[\w-]+)?\/?(?:\?|$)/.test(article))return {}
+ return {article,...(/^https:\/\/mmbiz\.qpic\.cn\//.test(poster)?{poster}:{})}
+}
 function media(b,u,k,title){
  const caption=b.title?'<figcaption>'+title+'</figcaption>':''
  const embed=k==='video'?player(u):''
  if(embed){
+  // The WeChat document has no independent player outside the original article.
+  if(embed.startsWith('https://mp.weixin.qq.com/')){
+   const {article,poster}=wechatPreview(b)
+   if(article){
+    const still=poster?'<img src="'+esc(poster)+'" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">':''
+    const label='<span><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.8q0-1.1 1-.6l8.1 5q1 .8 0 1.6l-8.1 5q-1 .5-1-.6z"/></svg>在微信原文播放 <i aria-hidden="true">↗</i></span>'
+    return '<figure class="bm-wx-video">'+a(article,still+label)+caption+'</figure>'
+   }
+  }
   const tweet=embed.startsWith('https://platform.twitter.com/')
   return '<figure class="bm-frame'+(tweet?' bm-tweet':'')+'"><iframe sandbox="allow-scripts allow-same-origin allow-presentation allow-popups" src="'+esc(embed)+'" title="'+title+'" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>'+caption+'</figure>'
  }
@@ -83,6 +98,7 @@ function media(b,u,k,title){
 }
 document.addEventListener('error',event=>{
  const node=event.target
+ if(node.matches?.('.bm-wx-video img')){node.remove();return}
  if(!node.matches?.('.bm-inline img,.bm-inline video,.bm-inline audio'))return
  node.hidden=true
  const info=node.parentNode.querySelector('.bm-unavailable')
@@ -100,7 +116,11 @@ function render(blocks,prefix='',edit=false){
    if(!edit&&k==='import')return '<div class="bm-resource"><small>网页正文</small><strong>'+esc(b.title||new URL(u).hostname)+'</strong><i>发布时导入</i></div>'
    const mini=k==='image'&&edit?'<img alt="" loading="lazy" src="'+esc(u)+'" referrerpolicy="no-referrer">':'<small>'+names[k]+'</small>'
    const item='<span class="bm-resource">'+mini+'<strong>'+title+'</strong><i>↗</i></span>'
-   if(edit)return '<figure contenteditable="false" data-kind="'+k+'" data-url="'+esc(b.url)+'" data-title="'+esc(b.title)+'">'+item+'</figure>'
+   if(edit){
+    const meta=k==='video'?wechatPreview(b):{}
+    const attrs=meta.article?' data-article="'+esc(meta.article)+'" data-poster="'+esc(meta.poster)+'"':''
+    return '<figure contenteditable="false" data-kind="'+k+'" data-url="'+esc(b.url)+'" data-title="'+esc(b.title)+'"'+attrs+'>'+item+'</figure>'
+   }
    if(['image','video','audio'].includes(k))return media(b,u,k,title)
    return '<div class="bm-attach">'+a(u,item)+'</div>'
   }
@@ -125,5 +145,5 @@ function page(x,prefix=''){
  const work=x.type==='work'
  return '<article class="bm-article"><h1>'+esc(x.title)+'</h1><div class="bm-author"><img src="'+prefix+'cat.svg" alt="">Blinkman <time>'+esc(x.date.replaceAll('-','.'))+'</time><span>'+esc(x.tag)+'</span></div>'+render(x.blocks?.length?x.blocks:legacy(x.body),prefix)+(url(x.link)?'<div class="bm-origin">'+a(url(x.link),work?'打开作品 ↗':'阅读原文 ↗')+'</div>':'')+'</article>'
 }
-return {names,render,legacy,page,url,pic,esc,player,mediaKind,firstImage,coverFor}
+return {names,render,legacy,page,url,pic,esc,player,mediaKind,firstImage,coverFor,wechatPreview}
 })()
