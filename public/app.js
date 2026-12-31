@@ -243,7 +243,7 @@ function render(){
  `<article class="about"><img src="cat.svg" alt=""><h1>你好，我是 Blinkman。</h1><p>我喜欢在网上闲逛，把值得再看一眼的东西收进这里。点开分享，可以读到我的摘记，也可以沿着原文链接找到作者。</p><p>有时我也写文章，做一些小作品。侧栏里的海岸时钟就来自这里，它会跟着你当地的时间，从白天走到夜里。</p><a class="action" href="#posts">读文章 ${glyph('arrow')}</a> <a class="action" href="#works">看作品 ${glyph('arrow')}</a></article>`:
  `<section class="inner">${detail(item)}</section>`
  if(isFeed)populate()
- if(item){remember(item.id);window.mountReactions?.($('.inner'),item);window.mountComments?.($('.inner'),item.id)}
+ if(item){remember(item.id);window.mountMedia?.($('.inner'));window.mountReactions?.($('.inner'),item);window.mountComments?.($('.inner'),item.id)}
  if(route==='home'&&!inkDrawn){
   $('.flight').classList.add('draw')
   inkDrawn=true

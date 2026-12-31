@@ -27,7 +27,7 @@ window.mountReactions=(()=>{
     body:JSON.stringify({p_item:id,p_actor:actor(id),p_like:like}),signal:controller.signal,
     referrerPolicy:'no-referrer',credentials:'omit'
    })
-   if(!response.ok)throw Error()
+   if(!response.ok)throw Error(String(response.status))
    const data=await response.json()
    if(!Number.isSafeInteger(data?.total)||typeof data.liked!=='boolean')throw Error()
    return data
@@ -54,9 +54,9 @@ window.mountReactions=(()=>{
     like.title=liked?'取消点赞':'为这篇帖子点赞'
     like.querySelector('b').textContent=d.total.toLocaleString('zh-CN')
     if(toggle&&liked&&!matchMedia('(prefers-reduced-motion: reduce)').matches)like.querySelector('svg').animate?.([{transform:'scale(1)'},{transform:'scale(1.36)'},{transform:'scale(1)'}],{duration:320})
-   }catch{
+   }catch(e){
     known=false
-    if(toggle)hint('未能确认点赞状态，请检查网络后重试。')
+    if(toggle)hint(e.message==='429'?'操作频繁，请稍后再试。':'未能确认点赞状态，请检查网络后重试。')
    }finally{busy=false;like.removeAttribute('aria-busy')}
   }
   like.onclick=()=>refresh(true)

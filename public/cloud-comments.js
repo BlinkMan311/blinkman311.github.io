@@ -20,6 +20,8 @@ window.BlinkCommentAPI=(()=>{
    if(review&&!owner.ready())throw Error()
    if(!res.ok){
     if(review&&[401,403].includes(res.status))await owner.signOut()
+    if(res.status===429)throw Error('提交次数过多，请稍后再试。')
+    if(res.status===409)throw Error('这条评论已收到，不用重复提交。')
     if(res.status===400)throw Error('请检查昵称和评论内容。')
     throw Error('请求失败，请检查权限及网络。')
    }

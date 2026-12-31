@@ -7,7 +7,7 @@ function url(s){
 }
 const pic=(s,prefix='')=>/^[a-z0-9_-]+\.(png|jpe?g|webp|avif|gif)$/i.test(s)?prefix+s:url(s)
 const a=(u,t)=>'<a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+t+'</a>'
-const names={image:'图片',file:'文件',video:'视频',audio:'音频',link:'链接'}
+const names={image:'图片',file:'文件',video:'视频',audio:'音频',link:'链接',import:'导入正文'}
 function runs(rs){
  return rs.map(r=>{
   let t=esc(r.t)
@@ -20,6 +20,14 @@ function player(raw){
  if(!safe)return ''
  const u=new URL(safe),host=u.hostname.toLowerCase(),path=u.pathname
  const on=d=>host===d||host.endsWith('.'+d)
+ if(host==='mp.weixin.qq.com'&&path==='/mp/readtemplate'&&u.searchParams.get('t')==='pages/video_player_tmpl'&&u.searchParams.get('action')==='mpvideo'){
+  const vid=u.searchParams.get('vid')
+  if(/^[\w-]{8,100}$/.test(vid||''))return 'https://mp.weixin.qq.com/mp/readtemplate?t=pages/video_player_tmpl&action=mpvideo&auto=0&vid='+vid
+ }
+ if(host==='v.qq.com'&&path==='/txp/iframe/player.html'){
+  const vid=u.searchParams.get('vid')
+  if(/^[\w-]{8,40}$/.test(vid||''))return 'https://v.qq.com/txp/iframe/player.html?vid='+vid+'&auto=0'
+ }
  if(on('bilibili.com')){
   const b=path.match(/\/video\/(BV[\w]{10}|av\d+)(?:\/|$)/i)?.[1]||u.searchParams.get('bvid')
   if(b&&/^(?:BV\w{10}|av\d+)$/i.test(b)){
@@ -67,7 +75,7 @@ function media(b,u,k,title){
  const embed=k==='video'?player(u):''
  if(embed){
   const tweet=embed.startsWith('https://platform.twitter.com/')
-  return '<figure class="bm-frame'+(tweet?' bm-tweet':'')+'"><iframe src="'+esc(embed)+'" title="'+title+'" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>'+caption+'</figure>'
+  return '<figure class="bm-frame'+(tweet?' bm-tweet':'')+'"><iframe sandbox="allow-scripts allow-same-origin allow-presentation allow-popups" src="'+esc(embed)+'" title="'+title+'" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>'+caption+'</figure>'
  }
  const src=esc(u),note='<span class="bm-unavailable" hidden>暂时无法显示'+names[k]+'，请稍后重试。</span>'
  if(k==='image')return '<figure class="bm-inline"><img src="'+src+'" alt="'+title+'" decoding="async" loading="lazy" referrerpolicy="no-referrer">'+note+caption+'</figure>'
@@ -89,7 +97,9 @@ function render(blocks,prefix='',edit=false){
    const u=k==='image'?pic(b.url,prefix):url(b.url)
    if(!u)return ''
    const title=esc(b.title||names[k])
-   const item='<span class="bm-resource"><small>'+names[k]+'</small><strong>'+title+'</strong><i>↗</i></span>'
+   if(!edit&&k==='import')return '<div class="bm-resource"><small>网页正文</small><strong>'+esc(b.title||new URL(u).hostname)+'</strong><i>发布时导入</i></div>'
+   const mini=k==='image'&&edit?'<img alt="" loading="lazy" src="'+esc(u)+'" referrerpolicy="no-referrer">':'<small>'+names[k]+'</small>'
+   const item='<span class="bm-resource">'+mini+'<strong>'+title+'</strong><i>↗</i></span>'
    if(edit)return '<figure contenteditable="false" data-kind="'+k+'" data-url="'+esc(b.url)+'" data-title="'+esc(b.title)+'">'+item+'</figure>'
    if(['image','video','audio'].includes(k))return media(b,u,k,title)
    return '<div class="bm-attach">'+a(u,item)+'</div>'

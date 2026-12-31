@@ -1,6 +1,7 @@
 'use strict'
 // One owner session for moderation and uploads. GitHub credentials use a separate vault.
 window.BlinkOwner=(()=>{
+ if(window.self!==window.top||!window.isSecureContext)return {ready:()=>false}
  const $=id=>document.getElementById(id)
  const {ref,publishableKey}=window.BlinkStorageConfig
  const host='https://'+ref+'.supabase.co'
