@@ -11,9 +11,11 @@
 <link rel="stylesheet" href="send.css?v=royal1"><link rel="stylesheet" href="../story.css?v=royal1">
 <title>Blinkman 创作台</title>
 <script defer src="../story.js?v=1"></script><script defer src="compose.js?v=1"></script><script defer src="send.js?v=studio1"></script>
+<link rel="stylesheet" href="../palette.css?v=1">
+<script defer src="../palette.js?v=1"></script>
 </head>
-<body><main>
-<header><img src="../cat.svg" width="38" alt=""><strong>Blinkman</strong><button id="settings" aria-expanded="false">连接设置</button></header>
+<body class="studio"><main>
+<header><img src="../cat.svg" width="38" alt=""><strong>Blinkman</strong><div class="colors" role="group" aria-label="主题配色"><button type="button" data-color="royal" title="皇家蓝与白色" aria-label="皇家蓝与白色"></button><button type="button" data-color="hot" title="热红与柔米色" aria-label="热红与柔米色"></button></div><button id="settings" aria-expanded="false">连接设置</button></header>
 <section id="setup" hidden>
 <h2>连接我的网站</h2>
 <p>仅限站主。用 BlinkMan311 登录，<a href="https://github.com/settings/personal-access-tokens/new?name=Blinkman-share&amp;target_name=BlinkMan311&amp;actions=write&amp;expires_in=90" target="_blank" rel="noopener noreferrer">创建精细授权令牌 ↗</a>。选 Only select repositories，只选 blinkman311.github.io，将 Actions 设为 Read and write，保留默认的 Metadata 读取权限。</p>
