@@ -44,7 +44,7 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
    }
    if(['style','script','iframe','svg','canvas','form','input','button','object','meta','link','noscript','template','audio','video'].includes(tag)||n.hidden||n.style?.display==='none')return
    if(!pasting&&tag==='figure'&&Object.hasOwn(S.names,n.dataset.kind)){
-    flush();blocks.push({kind:n.dataset.kind,url:n.dataset.url,title:n.dataset.title||''});return
+    flush();blocks.push({kind:n.dataset.kind,url:n.dataset.url,title:n.dataset.title||'',...(n.dataset.article?S.wechatPreview(n.dataset):{})});return
    }
    if(tag==='img'){
     flush()
@@ -293,7 +293,8 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
    const u=resourceKind==='image'&&raw===resourceNode?.dataset.url?raw:normalUrl(raw)
    if(!u){$('assetHelp').textContent='请检查网址，填写可公开访问的完整链接。';return}
    const actual=['import','link'].includes(resourceKind)?S.mediaKind(u)||resourceKind:resourceKind
-   const code=S.render([{kind:actual,url:u,title:$('assetText').value.trim()}],'../',true)
+   const info=resourceNode?.dataset.url===u&&resourceNode.dataset.article?S.wechatPreview(resourceNode.dataset):{}
+   const code=S.render([{kind:actual,url:u,title:$('assetText').value.trim(),...info}],'../',true)
    $('asset').close()
    if(resourceNode){resourceNode.outerHTML=code;save()}
    else insert(code+'<p><br></p>')
