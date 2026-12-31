@@ -4,10 +4,31 @@ window.BlinkPreview=(()=>{
  const $=id=>document.getElementById(id), S=window.BlinkStory, F=window.BlinkFiles
  const {ref,publishableKey}=window.BlinkStorageConfig
  const owner=window.BlinkOwner
+ const problems={
+  dns:'暂时无法解析这个网站的域名。',
+  address:'无法确认这是可公开访问的网址。',
+  connection:'预览服务暂时连不上原站。',
+  response:'原站未返回有效网页，请核对链接。',
+  access:'原站限制了访问，或内容需要登录、验证。',
+  format:'这个页面的格式暂不支持自动读取。',
+  length:'原网页过大，未能完整读取。',
+  timeout:'读取原站超时。'
+ }
  const norm=s=>{
   const u=new URL(s)
   u.search=u.searchParams.toString()
   return u.href.replace(/\/$/,'')
+ }
+ // X permalinks can change with the account name. Bilibili links may add
+ // tracking parameters, but the selected part of a multi-part video matters.
+ function identity(s){
+  const player=S.player(s)
+  if(/^https:\/\/(?:platform\.twitter\.com|player\.bilibili\.com)\//.test(player))return player
+  return norm(s)
+ }
+ function published(source){
+  const key=identity(source)
+  return (window.BLOG||[]).find(x=>x.type==='share'&&x.link&&identity(x.link)===key)
  }
  const safe=s=>{
   const url=S.url(s)
@@ -32,9 +53,10 @@ window.BlinkPreview=(()=>{
     return {t:r.t,f:str(r.f,5).replace(/[^biuhc]/g,''),...(safe(r.href)?{href:r.href}:{})}
    })}
   })
+  const placeholder=!data.title||['哔哩哔哩 视频','YouTube 视频','Vimeo 视频'].includes(data.title)||/^@\w+ 的帖子$/.test(data.title)
   return {type:'share',reviewedShare:true,source,link,blocks,coverMode:'auto',
    sourceCovers:(data.sourceCovers||[]).filter(safe).slice(0,4),
-   title:str(data.title||hint,100),author:str(data.author||new URL(link).hostname,100),
+   title:str(placeholder&&hint?hint:data.title,100),author:str(data.author||new URL(link).hostname,100),
    platform:str(data.platform,32),summary:str(data.summary,150),tag:'分享'}
  }
  function paint(root,x){
@@ -95,6 +117,59 @@ window.BlinkPreview=(()=>{
   root.append(box,separator,body,origin)
   F.hydrate(root)
  }
+ // When the server got only an X player, try the same public oEmbed endpoint
+ // from the owner's device. Nothing from the dashboard is sent with this GET.
+ async function browserPost(data,source,signal){
+  const link=safe(data.link||source)
+  if(!link||!/^https:\/\/(?:(?:www|mobile|m)\.)?(?:x|twitter)\.com\//.test(link))return data
+  const match=new URL(link).pathname.match(/^\/([\w]{1,30})\/status(?:es)?\/(\d{5,25})(?:\/|$)/)
+  if(!match||signal.aborted)return data
+  const original='https://twitter.com/'+match[1]+'/status/'+match[2]
+  const endpoint='https://publish.x.com/oembed?url='+encodeURIComponent(original)+'&hide_thread=true&omit_script=true'
+  const ctrl=new AbortController(),cancel=()=>ctrl.abort()
+  const timer=setTimeout(cancel,6500)
+  signal.addEventListener('abort',cancel,{once:true})
+  try{
+   const res=await fetch(endpoint,{signal:ctrl.signal,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store'})
+   if(!res.ok||!/^application\/json\b/i.test(res.headers.get('Content-Type'))||Number(res.headers.get('Content-Length'))>150000)return data
+   const item=await res.json()
+   if(!safe(item.url)||identity(item.url)!==identity(link)||typeof item.html!=='string'||item.html.length>90000)return data
+   // Keep response markup inert. Only text and validated hyperlinks leave the template.
+   const template=document.createElement('template')
+   template.innerHTML=item.html
+   const body=template.content.querySelector('blockquote p')
+   if(!body)return data
+   const blocks=[]
+   let attached=false,runs=[]
+   function flush(){
+    if(runs.length){
+     runs[0].t=runs[0].t.trimStart()
+     runs[runs.length-1].t=runs[runs.length-1].t.trimEnd()
+     runs=runs.filter(r=>r.t)
+     if(runs.length)blocks.push({kind:'p',runs})
+    }
+    runs=[]
+   }
+   for(const n of body.childNodes){
+    if(n.nodeType===3)runs.push({t:n.data})
+    if(n.nodeName==='BR')flush()
+    if(n.nodeName==='A'){
+     const href=safe(n.getAttribute('href')),t=n.textContent
+     if(/^pic\.twitter\.com\//i.test(t)||/\/(?:photo|video)\//.test(href)){attached=true;continue}
+     runs.push({t,...(href?{href}:{})})
+    }
+   }
+   flush()
+   const text=blocks.map(b=>b.runs.map(r=>r.t).join('')).join('\n\n')
+   if(!text||text.length>57000)return data
+   if(attached)blocks.push({kind:'video',url:link,title:''})
+   const cover=safe(item.thumbnail_url)
+   const covers=[...(data.sourceCovers||[])]
+   if(/^https:\/\/pbs\.twimg\.com\/(?:media|amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb|card_img)\//.test(cover))covers.unshift(cover)
+   return {source,link,blocks,sourceCovers:covers,platform:'X',state:'ready',title:str(text.split('\n')[0],65),
+    summary:str(text,150),author:str(item.author_name,100)||match[1]}
+  }catch{return data}finally{clearTimeout(timer);signal.removeEventListener('abort',cancel)}
+ }
  async function identify(source,signal){
   const token=await owner.token()
   if(signal.aborted)throw Error()
@@ -103,7 +178,9 @@ window.BlinkPreview=(()=>{
    signal,headers:{apikey:publishableKey,Authorization:'Bearer '+token,'Content-Type':'application/json'},
    body:JSON.stringify({url:source})})
   if(!res.ok)throw Object.assign(Error(),{status:res.status})
-  return res.json()
+  const data=await res.json()
+  if(['partial','unavailable'].includes(data.state)&&!data.reason)return browserPost(data,source,signal)
+  return data
  }
  function start({parse,studio}){
   let current='',serial=0,timer=0,request=null,status='',result=null,hint='',wasEditing=false
@@ -163,7 +240,7 @@ window.BlinkPreview=(()=>{
    stop()
    const no=serial,source=current
    const alive=()=>no===serial&&source===current&&active()
-   const known=(window.BLOG||[]).find(x=>x.type==='share'&&x.link&&norm(x.link)===norm(source))
+   const known=published(source)
    if(known)return show(known,'existing','编辑原分享会保留已有评论和原帖地址。')
    const cached=previous()
    if(cached?.reviewedShare&&cached.source===source)return show(cached,'draft')
@@ -177,14 +254,19 @@ window.BlinkPreview=(()=>{
     if(!alive())return
     if(['ready','partial'].includes(data.state)){
      const doc=candidate(data,source,hint)
-     const old=(window.BLOG||[]).find(x=>x.type==='share'&&x.link&&norm(x.link)===norm(doc.link))
+     const old=published(doc.link)
      if(old)return show(old,'existing','编辑原分享会保留已有评论和原帖地址。')
      const partial=data.state==='partial'||!doc.blocks.length||!doc.title
+     const problem=Object.hasOwn(problems,data.reason)?problems[data.reason]:''
      const note=data.reason==='length'?'原文过长，请手动粘贴需要分享的内容。':
-      partial?'原站没有提供完整的图文信息，请补充后再预览。':'请核对正文和图片，确认有权分享后再发布。'
+      partial&&doc.blocks.some(b=>b.kind==='video'&&S.player(b.url))?
+       (problem||'原站未提供完整信息。')+'已保留嵌入卡片，可补充标题、封面和正文。':
+      partial?'原站没有提供完整的图文信息，请补充后再预览。':
+      !S.coverFor(doc)?'原站没有提供封面，可在「修改内容」中添加，留空则显示文字标题。':'请核对正文和图片，确认有权分享后再发布。'
      return show(doc,partial?'partial':'ready',note)
     }
-    state('failed','未读到公开正文，原站可能需要登录或验证。可重新识别，或手动粘贴有权分享的图文。')
+    const problem=Object.hasOwn(problems,data.reason)?problems[data.reason]:'未读到公开正文。'
+    state('failed',problem+'可重新识别，或手动粘贴有权分享的图文。')
    }catch(e){
     if(!alive())return
     const msg=ctrl.signal.aborted?'识别超时，请重试或手动填写。':
@@ -199,9 +281,10 @@ window.BlinkPreview=(()=>{
    let u
    try{u=parse(text);if(!safe(u.href))throw Error('请使用不含授权信息的公开网址。')}
    catch(e){clear();state('failed-input',e.message);return}
-   if(!force&&current===u.href)return
+   const title=text.match(/【([^】\n]{2,100})】/)?.[1]?.trim()||''
+   if(!force&&current===u.href&&title===hint)return
    clear();current=u.href
-   hint=text.match(/【([^】\n]{2,100})】/)?.[1]||''
+   hint=title
    state('busy','准备读取 '+u.hostname+'…')
    timer=setTimeout(read,620)
   }
