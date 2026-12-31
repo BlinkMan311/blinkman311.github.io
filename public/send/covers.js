@@ -13,40 +13,54 @@ window.coverPicker=(id,change=()=>{})=>{
   '<select aria-label="选择正文图片作封面" hidden></select><span class="cover-error" role="alert"></span>'
  const $=sel=>wrap.querySelector(sel)
  const select=$('select'),message=$('small'),image=$('img'),input=$('input[type=url]'),file=$('input[type=file]'),error=$('.cover-error'),link=$('[data-cover=url]')
- let value='',pictures=[],source='',object='',token=0,pending=false,own='',acceptOld=''
+ let value='',pictures=[],source='',object='',token=0,pending=false,own='',acceptOld='',share=null,automatic=[]
  function release(except=''){
   if(own&&own!==except&&!pictures.includes(own))F.discard([{url:own}])
   own=''
  }
  function revoke(){if(object)URL.revokeObjectURL(object);object=''}
- async function paint(){
-  const index=pictures.indexOf(value),next=value||pictures[0]||''
+ function paint(){
+  const index=pictures.indexOf(value),choices=value?[value]:automatic,next=choices[0]||''
   const stored=value===acceptOld&&['desk','palette'].includes(value)
   message.textContent=value?(index>=0?'正文第 '+(index+1)+' 张':F.isLocal(value)?'自选图片 · 已在本机处理':stored?'保留当前封面':'使用自选图片'):
-   quick?'自动取首张图片，无图只显示标题':next?'自动使用正文首图':'无图时只显示标题'
+   quick?'发布时优先读取原帖封面，其次尝试视频预览图和正文图片':next?(share?'自动选择原帖封面或配图':'自动使用正文首图'):'无图时只显示标题'
   select.value=index<0?'':String(index)
   $('[data-cover=auto]').disabled=!value&&!input.value
-  if(source===next)return
-  source=next;revoke()
+  const key=JSON.stringify([!!value,choices])
+  if(source===key)return
+  source=key;revoke()
   const stamp=++token
+  image.onload=image.onerror=null
   image.hidden=true;image.removeAttribute('src')
   if(!next||stored)return
-  try{
-   let src=S.pic(next,'../')
-   if(F.isLocal(next)){
-    const f=await F.get(next)
-    if(stamp!==token)return
-    if(!f)throw Error()
-    src=object=URL.createObjectURL(f)
-   }
-   if(!src)throw Error()
-   image.onload=()=>{if(stamp===token)image.hidden=false}
-   image.onerror=()=>{if(stamp===token){image.hidden=true;message.textContent='暂时无法预览，请检查图片地址'}}
-   image.src=src
-  }catch{if(stamp===token)message.textContent='请选择可用的图片'}
+  async function tryImage(i){
+   if(stamp!==token)return
+   revoke()
+   const candidate=choices[i]
+   if(!candidate){message.textContent=value?'暂时无法预览，请检查图片地址':'未找到合适的封面，只显示标题';return}
+   try{
+    let src=S.pic(candidate,'../')
+    if(F.isLocal(candidate)){
+     const f=await F.get(candidate)
+     if(stamp!==token)return
+     if(!f)throw Error()
+     src=object=URL.createObjectURL(f)
+    }
+    if(!src)throw Error()
+    image.onload=()=>{
+     if(stamp!==token)return
+     if(share&&!value&&!S.usableCover(image)){tryImage(i+1);return}
+     image.hidden=false
+    }
+    image.onerror=()=>tryImage(i+1)
+    image.src=src
+   }catch{tryImage(i+1)}
+  }
+  tryImage(0)
  }
- function update(blocks){
+ function update(blocks,link=share?.link){
   const list=blocks.filter(b=>b.kind==='image'&&b.url).map(b=>b.url)
+  automatic=share?S.shareCovers({...(link===share.link?share:{}),blocks}):list.slice(0,1)
   if(list.length!==pictures.length||list.some((v,i)=>v!==pictures[i])){
    pictures=list
    select.replaceChildren(new Option('从正文中选择图片',''))
@@ -65,8 +79,9 @@ window.coverPicker=(id,change=()=>{})=>{
  }
  function set(item={}){
   if(!writer)release()
+  share=item.type==='share'?item:null
   acceptOld=S.coverFor(item)
-  value=item.coverMode==='auto'||!item.cover||!acceptOld?'':item.cover
+  value=item.coverMode==='auto'||share&&item.coverMode!=='custom'||!item.cover||!acceptOld?'':item.cover
   const blocks=item.blocks||[...(item.media||[]),...(item.gallery||[])].map(url=>({kind:'image',url}))
   update(blocks)
   choose(value,false)
@@ -100,5 +115,5 @@ window.coverPicker=(id,change=()=>{})=>{
   return ''
  }
  set()
- return {set,options,update,check,pending:()=>pending,release:()=>{release();revoke()}}
+ return {set,options,update,check,pending:()=>pending,release:()=>{token++;source='';release();revoke()}}
 }

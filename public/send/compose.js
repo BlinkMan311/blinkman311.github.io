@@ -98,7 +98,7 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
    localStorage.setItem(draftKey(),JSON.stringify(draft))
    const kept=new Set(F.refs(draft).map(b=>b.url))
    if(old?.blocks)F.discard(F.refs(old).filter(b=>!kept.has(b.url)))
-   cover.update(draft.blocks)
+   cover.update(draft.blocks,draft.link)
    $('draft').textContent='草稿已存到本机'
   }
   catch{$('draft').textContent='无法保存草稿，请勿关闭'}
@@ -106,7 +106,8 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
  const currentDraft=()=>{try{return JSON.parse(localStorage.getItem(draftKey()))}catch{return null}}
  function load(x){
   model={type:x.type,id:x.id||'',edition:x.edition||'',date:x.date||date()}
-  cover.set(x)
+  const published=x.type==='share'&&(items.find(i=>i.id===x.id)||window.BLOG?.find(i=>i.id===x.id))
+  cover.set(published&&x.link===published.link?{...x,sourceCovers:published.sourceCovers}:x)
   ;[x.title,x.summary,x.tag,x.link].forEach((v,i)=>$(fields[i]).value=v||'')
   $('tag').placeholder=types[x.type]
   $('externalLabel').firstChild.nodeValue=x.type==='work'?'作品网址':'来源网址'
