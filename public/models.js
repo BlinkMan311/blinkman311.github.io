@@ -12,7 +12,7 @@ window.BlinkModels=(()=>{
   return '<section class="bm-model" data-model="'+type+'" data-location="'+esc(u)+'"><div class="bm-model-space"><div class="bm-model-idle">'+svg+'<button type="button" data-mesh="open">查看 3D 模型</button><small>'+type.toUpperCase()+' · 按需加载</small></div></div>'+
    '<div class="bm-model-bar"><strong>'+esc(name||type.toUpperCase()+' 模型')+'</strong>'+
    (u?'<a href="'+esc(u)+'" target="_blank" rel="noreferrer" download>下载原文件 ↗</a>':'')+'</div><div class="bm-model-tools" hidden>'+
-   [['out','缩小'],['in','放大'],['reset','复位'],['spin','自动旋转'],['wire','线框'],['full','全屏'],['close','收起']].map(([action,t])=>'<button type="button" data-mesh="'+action+'">'+t+'</button>').join('')+
+   [['out','缩小'],['in','放大'],['reset','复位'],['spin','自动旋转'],['split','拆分'],['wire','线框'],['full','全屏'],['close','收起']].map(([action,t])=>'<button type="button" data-mesh="'+action+'"'+(action==='split'?' hidden':'')+'>'+t+'</button>').join('')+
    '</div><p role="status"></p></section>'
  }
  function render(b,u){
@@ -62,11 +62,12 @@ window.BlinkModels=(()=>{
   return new Blob(parts).arrayBuffer()
  }
  function dispose(object){
-  const textures=new Set(),materials=new Set()
+  const textures=new Set(),materials=new Set(),geometries=new Set()
   object?.traverse(obj=>{
-   obj.geometry?.dispose()
+   if(obj.geometry)geometries.add(obj.geometry)
    if(obj.material)for(const m of [obj.material].flat())materials.add(m)
   })
+  for(const g of geometries)g.dispose()
   for(const m of materials){
    for(const v of Object.values(m))if(v?.isTexture)textures.add(v)
    m.dispose()
@@ -76,10 +77,11 @@ window.BlinkModels=(()=>{
  function close(el,message=''){
   active.get(el)?.stop()
   active.delete(el)
-  el.classList.remove('bm-wide')
+  el.classList.remove('bm-wide','bm-in-view')
   if(document.fullscreenElement===el)document.exitFullscreen().catch(()=>{})
   el.querySelector('.bm-model-idle').hidden=false
   el.querySelector('.bm-model-tools').hidden=true
+  el.querySelector('[data-mesh=split]').hidden=true
   el.querySelector('[role=status]').textContent=message
  }
  async function open(el){
@@ -100,12 +102,14 @@ window.BlinkModels=(()=>{
    const [T,data]=await Promise.all([import('/mesh.min.js?v=six1'),bytes(el,controller.signal)])
    if(!live)return
    inspect(data,el.dataset.model)
-   let object,clips=[]
+   let object,associations,clips=[]
    if(el.dataset.model==='stl'){
     const geo=new T.STLLoader().parse(data)
     if(!geo.attributes.position?.count)throw Error('STL 中没有可显示的三角面。')
     geo.computeVertexNormals()
-    object=new T.Mesh(geo,new T.MeshStandardMaterial({color:document.documentElement.dataset.palette==='hot'?0xe37357:0x6794ef,roughness:.47,metalness:.15,side:T.DoubleSide}))
+    const tint=document.documentElement.dataset.palette==='hot'?0xe37357:0x6794ef
+    const colored=Boolean(geo.hasColors&&geo.attributes.color)
+    object=new T.Mesh(geo,new T.MeshStandardMaterial({color:colored?0xffffff:tint,vertexColors:colored,roughness:.47,metalness:.15,side:T.DoubleSide}))
     object.rotation.x=-Math.PI/2
    }else{
     const manager=new T.LoadingManager()
@@ -114,7 +118,7 @@ window.BlinkModels=(()=>{
      return url
     })
     const result=await new T.GLTFLoader(manager).parseAsync(data,'')
-    object=result.scene;clips=result.animations
+    object=result.scene;clips=result.animations;associations=result.parser.associations
    }
    if(!live){dispose(object);return}
    scene=new T.Scene()
@@ -136,7 +140,7 @@ window.BlinkModels=(()=>{
    space.append(canvas)
    controls=new T.OrbitControls(camera,canvas)
    controls.minDistance=.35;controls.maxDistance=12;controls.autoRotateSpeed=1.2
-   let mixer=null
+   let mixer=null,assembly=null
    if(clips.length){
     mixer=new T.AnimationMixer(object)
     mixer.clipAction(clips[0]).play()
@@ -145,15 +149,25 @@ window.BlinkModels=(()=>{
    function draw(now){
     raf=0
     if(!live||!shown)return
-    const dt=Math.min(.05,(now-(frameRef||now))/1000)
+    const dt=Math.max(0,Math.min(.065,(now-(frameRef||now))/1000))
     frameRef=now
     if(controls.autoRotate)controls.update(dt)
-    if(mixer)mixer.update(dt)
+    if(mixer&&!assembly?.active)mixer.update(dt)
+    assembly?.update(dt)
     renderer.render(scene,camera)
-    if(mixer||controls.autoRotate)request()
+    if(assembly?.moving||controls.autoRotate||(mixer&&!assembly?.active))request()
    }
    const btn=k=>el.querySelector('[data-mesh="'+k+'"]')
+   const help='拖动旋转 · 双指或滚轮缩放 · 双指拖动平移'
+   const split=btn('split')
+   function syncButton(){
+    split.hidden=!assembly
+    split.textContent=assembly?.open?'装配':'拆分'
+    split.setAttribute('aria-pressed',String(Boolean(assembly?.open)))
+    status.textContent=assembly?(assembly.open?'已拆分 '+assembly.count+' 个零件':'共 '+assembly.count+' 个零件')+' · 拖动旋转 · 双指或滚轮缩放':help
+   }
    function reset(){
+    assembly?.reset();syncButton()
     camera.position.set(1.72,1.34,2.7).multiplyScalar(Math.max(1,1/camera.aspect))
     controls.target.set(0,0,0)
     controls.autoRotate=false;btn('spin').setAttribute('aria-pressed','false')
@@ -166,13 +180,25 @@ window.BlinkModels=(()=>{
    }
    size();reset()
    observer=new ResizeObserver(size);observer.observe(space)
-   visible=new IntersectionObserver(([i])=>{shown=i.isIntersecting;if(shown)request()});visible.observe(space)
+   visible=new IntersectionObserver(([i])=>{
+    if(!live)return
+    shown=i.isIntersecting
+    el.classList.toggle('bm-in-view',shown)
+    if(shown)request()
+   })
+   visible.observe(el)
    controls.addEventListener('change',request)
    canvas.addEventListener('webglcontextlost',()=>{if(live)close(el,'图形设备暂停，请重新加载。')})
    let wire=false
    btn('wire').setAttribute('aria-pressed','false')
    entry.action=async key=>{
     if(key==='reset')reset()
+    if(key==='split'&&assembly){
+     try{assembly.toggle(matchMedia('(prefers-reduced-motion: reduce)').matches)}
+     catch{assembly.reset();assembly=null;syncButton();status.textContent='当前模型无法拆分。'+help;request();return}
+     frameRef=performance.now()
+     syncButton()
+    }
     if(key==='spin'){controls.autoRotate=!controls.autoRotate;btn('spin').setAttribute('aria-pressed',String(controls.autoRotate))}
     if(key==='wire'){
      wire=!wire
@@ -191,7 +217,12 @@ window.BlinkModels=(()=>{
     }
     request()
    }
-   status.textContent='拖动旋转 · 双指或滚轮缩放 · 双指拖动平移'
+   // Keep ordinary viewing available while detecting disconnected solids.
+   import('/assembly.js?v=parts1').then(async ({prepareAssembly})=>{
+    if(!live)return
+    const parts=await prepareAssembly(T,scene,object,associations,controller.signal)
+    if(live&&parts){assembly=parts;syncButton()}
+   }).catch(()=>{if(live)status.textContent='当前模型无法拆分。'+help})
   }catch(error){
    if(live)close(el,/^[\u3400-\u9fff]/.test(error.message)?error.message:'无法预览，请检查文件格式和设备的 WebGL 支持。仍可下载原文件。')
   }finally{clearTimeout(timeout)}
