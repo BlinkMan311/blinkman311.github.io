@@ -17,6 +17,15 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
   if(!v||v.length>4096||/^(?:localhost|127\.|10\.|192\.168\.|0\.|\[)/i.test(new URL(v).hostname))return ''
   return v
  }
+ // The native rich-text undo stack can clear a FONT run, but skips MARK
+ // and inline backgrounds. In the editor only, reserve one native colour
+ // as a highlight token. The stylesheet draws it with the current theme.
+ const pen='#ffe58a'
+ function editorHTML(blocks){
+  return S.render(blocks,'../',true)
+   .replaceAll('<mark>','<font color="'+pen+'">').replaceAll('</mark>','</font>')
+   .replaceAll('<b>','<b data-bm-accent>')
+ }
  function parse(root,pasting=false){
   const blocks=[]
   let row=null,lost=0,srcImages=0
@@ -73,11 +82,14 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
    const align=st.textAlign||n.getAttribute('align')||(n.classList.contains('bm-center')?'center':n.classList.contains('bm-right')?'right':'')
    if(['center','right'].includes(align))m.align=align
    const flags=new Set(parent.f)
-   if(['b','strong'].includes(tag)||weight>=600||st.fontWeight==='bold')flags.add('b')
+   const accent=tag==='b'&&n.hasAttribute('data-bm-accent')
+   if(!accent&&(['b','strong'].includes(tag)||weight>=600||st.fontWeight==='bold'))flags.add('b')
    if(tag==='i'||tag==='em'||st.fontStyle==='italic')flags.add('i')
    if(tag==='u'||st.textDecoration?.includes('underline'))flags.add('u')
-   if(tag==='mark'||(st.backgroundColor&&!['transparent','rgb(255, 255, 255)','rgba(0, 0, 0, 0)'].includes(st.backgroundColor)))flags.add('h')
-   if((!pasting&&tag==='b')||(pasting&&st.color&&new Set(st.color.match(/\d+/g)?.slice(0,3)).size>1))flags.add('c')
+   // The clipboard includes computed page colours, even on plain paragraphs.
+   // Keep semantic marks and the editor's own pen, never infer emphasis from a theme.
+   if(tag==='mark'||(tag==='font'&&n.getAttribute('color')?.toLowerCase()===pen))flags.add('h')
+   if(accent)flags.add('c')
    m.f=[...flags].join('')
    if(tag==='a')m.href=normalUrl(n.getAttribute('href')||'')
    for(const child of n.childNodes)walk(child,m)
@@ -144,7 +156,7 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
   }
   const edge=b=>b&&Object.hasOwn(S.names,b.kind)?'<p><br></p>':''
   // A noneditable attachment at the edge otherwise traps the caret on mobile.
-  editor.innerHTML=edge(content[0])+S.render(content,'../',true)+edge(content.at(-1))
+  editor.innerHTML=edge(content[0])+editorHTML(content)+edge(content.at(-1))
   F.hydrate(editor,true)
   $('draft').textContent=x.id?'编辑已发布的'+types[x.type]:'仅保存在当前浏览器'
   $('writerInfo').textContent=''
@@ -238,7 +250,7 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
    result=parse(t.content,true)
   }
   if(!result.blocks.length&&plain)result.blocks=plain.split(/\r?\n/).filter(s=>s.trim()).map(t=>({kind:'p',runs:[{t}]}))
-  if(result.blocks.length)insert(S.render(result.blocks,'../',true))
+  if(result.blocks.length)insert(editorHTML(result.blocks))
   $('writerInfo').textContent=(html?'已整理粘贴的图文，请预览核对排版。':'剪贴板仅提供文字，可用工具栏排版。')+(result.srcImages?'识别到 '+result.srcImages+' 张网络图片。':'')+(result.lost||clip.files.length?'部分图片没有公开地址，请另行插入。':'')
  }
  const insertRow=$('insert')
@@ -303,7 +315,17 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
   if(f==='line')command('insertHorizontalRule')
   else if(f==='list')command('insertUnorderedList')
   else if(f==='center')command(document.queryCommandState('justifyCenter')?'justifyLeft':'justifyCenter')
-  else if(f==='mark')command('hiliteColor','#ffe58a')
+  else if(f==='mark')command('foreColor',pen)
+  else if(f==='clear'){
+   const sel=getSelection()
+   if(!sel.rangeCount||sel.isCollapsed||!editor.contains(sel.getRangeAt(0).commonAncestorContainer)){
+    $('writerInfo').textContent='请先选中要清除格式的文字。'
+    return
+   }
+   const ok=command('removeFormat')
+   if(ok)sel.collapseToEnd()
+   $('writerInfo').textContent=ok?'已清除选中文字的行内格式，可点「撤销」恢复。':'未能清除格式，请重新选择文字。'
+  }
   else if(f==='bold'||f==='undo')command(f)
   else command('formatBlock',f)
   keep();save()

@@ -13,6 +13,8 @@ main:has(#writer:not([hidden])),main:has(#manager:not([hidden])){max-width:760px
 #toolbar{position:sticky;top:0;display:flex;gap:3px;flex-wrap:wrap;background:var(--wash);padding:6px;border-radius:13px;z-index:1}
 #toolbar button,#insert button{font-size:14px;min-height:34px;padding:6px 9px;line-height:1.25}
 #toolbar button{background:transparent}#toolbar button:hover{background:#8882}
+#editor font[color="#ffe58a" i]{background:var(--highlight);color:inherit}
+#editor b:not([data-bm-accent]){color:inherit}
 #toolbar [data-format=mark]{text-decoration:underline 4px var(--accent);text-underline-offset:2px}
 #editor{min-height:235px;outline:none;overflow-wrap:anywhere;white-space:pre-wrap;cursor:text;font-size:16px;margin:12px 0;padding:5px 0;scroll-margin-top:100px}
 #editor:empty:before{content:attr(data-placeholder);color:#878787;pointer-events:none}
