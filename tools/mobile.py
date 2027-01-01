@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 import hashlib
 import extract
+import pages
 
 ROOT=Path(__file__).resolve().parent.parent
 SOURCES=json.loads(Path(__file__).with_name('sources.js').read_text(encoding='utf8').split('=',1)[1].strip().rstrip(';'))
@@ -243,6 +244,10 @@ def manage(root,mode,payload):
         item.update(id=ident,type=kind,edition=stamp,date=item.get('date',now),title=title,tag=tag,
                     summary=field(doc.get('summary',''),160).strip() or (text or title)[:120],
                     body=text or title,blocks=blocks)
+        if 'translation' in doc:
+            translation=field(doc['translation'],45000).strip()
+            if translation:item['translation']=translation
+            else:item.pop('translation',None)
         if doc.get('link'):item['link']=resource(doc['link'])
         else:item.pop('link',None)
         if reviewed:
@@ -335,6 +340,7 @@ def build(root):
         html=path.read_text(encoding='utf8')
         html=re.sub(r'content\.js(?:\?v=[\w-]+)?(?=")',f'content.js?v={version}',html)
         path.write_text(html,encoding='utf8')
+    pages.publish(site,mobile)
 
 if __name__=='__main__':
     try:
