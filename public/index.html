@@ -4,22 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; media-src 'self' https:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://qwoxddbxdpdrgxojjggq.supabase.co; frame-src https://mp.weixin.qq.com/mp/readtemplate https://v.qq.com/txp/iframe/player.html https://player.bilibili.com https://www.youtube-nocookie.com https://platform.twitter.com https://player.vimeo.com; object-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' https:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://qwoxddbxdpdrgxojjggq.supabase.co; frame-src https://mp.weixin.qq.com/mp/readtemplate https://v.qq.com/txp/iframe/player.html https://player.bilibili.com https://www.youtube-nocookie.com https://platform.twitter.com https://player.vimeo.com; object-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self'">
 <title>Blinkman · 灵感收集簿</title>
 <meta name="description" content="Blinkman 的灵感收集簿，分享值得再看一眼的东西，也写文章，做些小作品。">
 <link rel="icon" href="cat.svg?v=royal1">
 <link rel="stylesheet" href="story.css?v=media7">
 <link rel="stylesheet" href="style.css?v=shares9">
 <script src="content.js?v=media6" defer></script>
-<script src="story.js?v=covers8" defer></script>
-<script defer src="storage-config.js"></script><script defer src="cloud-comments.js?v=media6"></script><script src="comments.js" defer></script>
+<script src="story.js?v=six1" defer></script>
+<script defer src="storage-config.js"></script><script defer src="cloud-comments.js?v=six1"></script><script src="comments.js" defer></script>
 <link rel="stylesheet" href="media.css?v=media6">
 <script defer src="media.js?v=media6"></script>
-<script defer src="reactions.js?v=media6"></script>
-<script src="app.js?v=shares9" defer></script>
+<script defer src="reactions.js?v=six1"></script>
+
 <link rel="stylesheet" href="palette.css?v=1">
 <script defer src="palette.js?v=1"></script>
 <link rel="stylesheet" href="comments.css">
+<link rel="stylesheet" href="extras.css?v=six1">
+<script defer src="extras.js?v=six1"></script>
+<script defer src="models.js?v=six1"></script>
+<script src="app.js?v=six1" defer></script>
 </head>
 <body>
 <template id="mascot"><svg class="mascot" aria-hidden="true" viewBox="0 0 52 48" xmlns="http://www.w3.org/2000/svg"><path fill="#1D4ED8" stroke="#1D4ED8" stroke-width="3" stroke-linejoin="round" d="M6 22 7 4Q8 2 21 13Q26 12 31 13Q43 2 44 4L46 21Q58 44 26 45Q-4 45 6 22"/><g class="eyes"><g fill="#FFFFFF"><ellipse cx="18" cy="27" rx="6" ry="7"/><ellipse cx="35" cy="27" rx="6" ry="7"/></g><path stroke="#102865" stroke-width="3" stroke-linecap="round" d="M19 25v4m17-4v4"/></g><path stroke="#fff" fill="none" stroke-width="1.6" stroke-linecap="round" d="M23 36q3 3 4-1 1 4 4 1"/></svg></template>
@@ -51,7 +55,7 @@
     <nav id="sources" aria-label="按来源筛选"></nav>
   </div>
   <div class="rail-end">
-    <a id="live" href="#item/clock" title="打开海岸时钟" aria-label="打开海岸时钟" hidden><strong class="time"></strong><span id="today"></span><i class="dial" aria-hidden="true"><b></b><b></b><b></b></i><i class="ticks" aria-hidden="true"></i></a>
+    <a id="live" href="/p/clock/" title="打开海岸时钟" aria-label="打开海岸时钟" hidden><strong class="time"></strong><span id="today"></span><i class="dial" aria-hidden="true"><b></b><b></b><b></b></i><i class="ticks" aria-hidden="true"></i></a>
     <div class="appearance"><div class="colors" role="group" aria-label="主题配色"><button type="button" data-color="royal" title="皇家蓝与白色" aria-label="皇家蓝与白色"></button><button type="button" data-color="hot" title="热红与柔米色" aria-label="热红与柔米色"></button></div>
     <div class="themes" aria-label="外观">
       <button data-theme="light" title="浅色" aria-label="浅色" data-glyph="sun"></button>
@@ -62,7 +66,7 @@
 </aside>
 <div id="body">
 <main id="page" tabindex="-1"><noscript>请启用 JavaScript 查看文章和作品。</noscript></main>
-<footer><span>© Blinkman</span><button data-top>回到顶部 <i data-glyph="up"></i></button></footer>
+<footer><span>© Blinkman　<a class="feed-link" href="/rss.xml" title="订阅全部更新">RSS 订阅</a></span><button data-top>回到顶部 <i data-glyph="up"></i></button></footer>
 </div>
 <dialog id="search" aria-label="全站搜索与快捷操作">
   <form method="dialog"><i data-glyph="search"></i><input type="search" id="term" placeholder="搜索内容或快捷操作…" enterkeyhint="search" autofocus autocomplete="off" aria-label="搜索关键词"><button aria-label="关闭搜索" data-glyph="close"></button></form>

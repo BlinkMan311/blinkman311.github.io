@@ -2,6 +2,7 @@
 window.mountReactions=(()=>{
  const icons={
   like:'<path d="M12 21 3.9 13.1A5.5 5.5 0 0 1 12 5.5a5.5 5.5 0 0 1 8.1 7.6Z"/>',
+  poster:'<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="9" cy="8" r="1.2"/><path d="m4 16 5-4 3 2 4-4 4 3M8 18h8"/>',
   share:'<path d="M12 15V3m-5 5 5-5 5 5M5 11H3v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8h-2"/>'
  }
  const svg=name=>'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'+icons[name]+'</svg>'
@@ -36,7 +37,7 @@ window.mountReactions=(()=>{
  return (root,post)=>{
   const box=document.createElement('div')
   box.className='bm-actions'
-  box.innerHTML='<div role="group" aria-label="帖子互动"><button type="button" class="bm-like" aria-pressed="false">'+svg('like')+'<span>点赞</span><b></b></button><button type="button" class="bm-share">'+svg('share')+'分享</button></div><output role="status"></output><input hidden readonly aria-label="分享链接">'
+  box.innerHTML='<div role="group" aria-label="帖子互动"><button type="button" class="bm-like" aria-pressed="false">'+svg('like')+'<span>点赞</span><b></b></button><button type="button" class="bm-share">'+svg('share')+'分享</button><button type="button" class="bm-poster">'+svg('poster')+'海报</button></div><output role="status"></output><input hidden readonly aria-label="分享链接">'
   root.append(box)
   const like=box.querySelector('.bm-like'),share=box.querySelector('.bm-share'),status=box.querySelector('output'),manual=box.querySelector('input')
   let timer,busy=false,liked=false,known=false
@@ -60,15 +61,16 @@ window.mountReactions=(()=>{
    }finally{busy=false;like.removeAttribute('aria-busy')}
   }
   like.onclick=()=>refresh(true)
+  box.querySelector('.bm-poster').onclick=()=>window.BlinkExtras?.poster(post)
+  const count=()=>window.BlinkExtras?.event('share',post.id)
   share.onclick=async()=>{
-   const url=new URL(location.pathname,location.origin)
-   url.hash='item/'+encodeURIComponent(post.id)
+   const url=new URL('/p/'+encodeURIComponent(post.id)+'/',location.origin)
    const data={title:post.title,url:url.href}
    manual.hidden=true
    try{
-    if(navigator.share&&(!navigator.canShare||navigator.canShare(data))){await navigator.share(data);return}
+    if(navigator.share&&(!navigator.canShare||navigator.canShare(data))){await navigator.share(data);count();return}
    }catch(e){if(e.name==='AbortError')return}
-   try{await navigator.clipboard.writeText(data.url);hint('已复制帖子链接')}
+   try{await navigator.clipboard.writeText(data.url);count();hint('已复制帖子链接')}
    catch{manual.value=data.url;manual.hidden=false;manual.focus();manual.select();hint('请复制下方链接')}
   }
   refresh()

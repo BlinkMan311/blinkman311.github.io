@@ -2,7 +2,7 @@
 const $=s=>document.querySelector(s),page=$('#page'),blog=window.BLOG.slice().sort((a,b)=>b.date.localeCompare(a.date)||String(b.created||b.id.match(/^m(\d+)$/)?.[1]||'').localeCompare(String(a.created||a.id.match(/^m(\d+)$/)?.[1]||'')))
 const posts=blog.filter(x=>x.type==='post'),works=blog.filter(x=>x.type==='work')
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
-const backgrounds=['coast.png','dusk.png','night.png']
+const backgrounds=['/coast.png','/dusk.png','/night.png']
 const palettes=[['#2376DF','#55BAFA','#D4F7FF','#18BEDD','#192C51','#E33A38'],['#373479','#EC7E9E','#FFDB8A','#FA9C81','#693572','#AB3348'],['#10153E','#26418C','#927CC9','#455DB2','#111940','#FFB235']]
 const names=['白天','黄昏','夜晚','自动']
 const symbols=['<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/>','<path d="M2 16h20M5 20h14M6 16a6 6 0 1 1 12 0M12 3v3M3 7l2 2m16-2-2 2"/>','<path d="M20.7 14.7a9 9 0 0 1-11.4-11.4 9 9 0 1 0 11.4 11.4Z"/>']
@@ -15,7 +15,7 @@ if(!image)return ''
 if(x.id==='clock'&&backgrounds.includes(image))return '<div class="thumb" style="background-image:url('+image+')"><span class="time"></span></div>'
 if(image==='desk')return '<div class="thumb desk">'+desk+'</div>'
 if(image==='palette')return '<div class="thumb"><div class="stripes">'+palettes[0].map(c=>'<i style="background:'+c+'"></i>').join('')+'</div></div>'
-const src=valid(image)?image:BlinkStory.pic(image)
+const src=BlinkStory.pic(image)||(valid(image)?(image.startsWith('data:')?image:'/'+image):'')
 const attr=x.type==='share'?' data-share="'+esc(x.id)+'"':''
 return src?'<div class="thumb bm-photo"><img'+attr+' loading="lazy" decoding="async" src="'+esc(src)+'" alt="" referrerpolicy="no-referrer"></div>':''}
 function modes(hero=false,clock=false){return '<div class="modes">'+names.slice(0,clock?4:3).map((n,i)=>`<button data-scene="${i}" title="${n}" aria-label="${n}">${hero?'<svg viewBox="0 0 24 24">'+symbols[i]+'</svg>':n}</button>`).join('')+'</div>'}
@@ -83,7 +83,16 @@ const shapes={
 const glyph=k=>k==='stars'?flag:icon(shapes[k])
 const all=s=>[...document.querySelectorAll(s)]
 const fmt=x=>esc(x.date.replaceAll('-','.'))
-const ref=x=>'#item/'+encodeURIComponent(x.id)
+const ref=x=>'/p/'+encodeURIComponent(x.id)+'/'
+const pageId=path=>path.match(/^\/p\/([\w-]+)\/?$/)?.[1]
+const routeKey=()=>location.hash||(pageId(location.pathname)?'#item/'+pageId(location.pathname):'#home')
+let currentKey
+function normalizeRoute(){
+ const key=routeKey(),legacy=key.match(/^#item\/([\w-]+)$/)?.[1]
+ if(legacy&&blog.some(x=>x.id===legacy)&&location.hash)history.replaceState(null,'',ref({id:legacy}))
+ else if(location.hash&&pageId(location.pathname)&&!legacy)history.replaceState(null,'','/'+location.hash)
+ currentKey=routeKey()
+}
 const mobile=matchMedia('(max-width: 840px)'),night=matchMedia('(prefers-color-scheme: dark)')
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const read=(key,fallback)=>{try{return localStorage.getItem(key)||fallback}catch{return fallback}}
@@ -204,7 +213,7 @@ function collection(name,items){
   const image=thumb(x)
   return '<a class="entry'+(image?'':' text-only')+'" href="'+ref(x)+'">'+image+'<div>'+(image?stamp(x):'')+'<h2>'+esc(x.title)+'</h2>'+(image&&x.summary&&x.summary!==x.title?'<p>'+esc(x.summary)+'</p>':'')+'</div>'+glyph('arrow')+'</a>'
  }).join('')
- return '<section class="collection"><h1>'+name+'<sup>'+items.length+'</sup></h1>'+(entries||'<p>还没有发布内容。</p>')+'</section>'
+ return '<section class="collection"><h1>'+name+'<sup>'+items.length+'</sup></h1>'+(entries||'<p>还没有发布内容。</p>')+(route==='works'?window.BlinkModels?.demo()||'':'')+'</section>'
 }
 function detail(x){
 if(!x)return '<h1>没有找到这一页</h1><a class="back" href="#home">返回首页</a>'
@@ -218,7 +227,7 @@ let art=tool?`<div class="poster">${clock?'<div class="time"></div>':''}</div>${
 if(s&&!x.blocks?.length){
  const movie=x.video&&/^[\w-]+\.mp4$/.test(x.video)
  const clip=BlinkStory.player(x.link)
- if(movie)art='<div class="full"><video src="'+esc(x.video)+'" controls playsinline preload="metadata"></video></div>'
+ if(movie)art='<div class="full"><video src="/'+esc(x.video)+'" controls playsinline preload="metadata"></video></div>'
  else if(clip)art='<div class="bm-article">'+BlinkStory.render([{kind:'video',url:x.link}])+'</div>'
  const photos=x.media||(clip||movie?x.gallery:[x.cover,...(x.gallery||[])])
  if(photos?.length)art+='<div class="bm-article">'+BlinkStory.render(photos.filter(Boolean).map(url=>({kind:'image',url})))+'</div>'
@@ -231,7 +240,7 @@ let returnTo='#home',position=0,restore=false,inkDrawn=false
 function render(){
  const old=cardPositions()
  let key,id
- try{[key,id]=location.hash.slice(1).split('/').map(decodeURIComponent)}catch{}
+ try{[key,id]=routeKey().slice(1).split('/').map(decodeURIComponent)}catch{}
  if(key==='page')key='home'
  if(['home','shares','source','stars','posts','works'].includes(route)&&key==='item'){
   position=scrollY
@@ -253,10 +262,11 @@ function render(){
  const isFeed=['home','shares','source','stars'].includes(route)
  chosen=item?.id==='clock'?3:0
  page.innerHTML=isFeed?feed():route==='posts'?collection('文章',posts):route==='works'?collection('作品',works):route==='about'?
- `<article class="about"><img src="cat.svg" alt=""><h1>你好，我是 Blinkman。</h1><p>我喜欢在网上闲逛，把值得再看一眼的东西收进这里。点开分享，可以读到我的摘记，也可以沿着原文链接找到作者。</p><p>有时我也写文章，做一些小作品。侧栏里的海岸时钟就来自这里，它会跟着你当地的时间，从白天走到夜里。</p><a class="action" href="#posts">读文章 ${glyph('arrow')}</a> <a class="action" href="#works">看作品 ${glyph('arrow')}</a></article>`:
+ `<article class="about"><img src="/cat.svg" alt=""><h1>你好，我是 Blinkman。</h1><p>我喜欢在网上闲逛，把值得再看一眼的东西收进这里。点开分享，可以读到我的摘记，也可以沿着原文链接找到作者。</p><p>有时我也写文章，做一些小作品。侧栏里的海岸时钟就来自这里，它会跟着你当地的时间，从白天走到夜里。</p><a class="action" href="#posts">读文章 ${glyph('arrow')}</a> <a class="action" href="#works">看作品 ${glyph('arrow')}</a><p><a class="feed-link" href="/rss.xml">订阅 RSS</a>，在阅读器里接收全部更新。</p><p class="privacy-note">为了了解哪些内容更受欢迎，本站按天统计浏览、分享、来源类别和设备类型。使用定期更新的随机编号估算访客数，尊重浏览器的“请勿跟踪”设置。</p><button id="privacy-choice" type="button"></button></article>`:
  `<section class="inner">${detail(item)}</section>`
  if(isFeed)populate()
  if(item){remember(item.id);window.mountMedia?.($('.inner'));window.mountReactions?.($('.inner'),item);window.mountComments?.($('.inner'),item.id)}
+ window.BlinkExtras?.visit(route,item)
  if(route==='home'&&!inkDrawn){
   $('.flight').classList.add('draw')
   inkDrawn=true
@@ -364,10 +374,12 @@ function cardCover(id){
 }
 function navigate(){
  if($('#search').open)$('#search').close()
- const target=location.hash||'#home'
+ const target=routeKey()
+ if(currentKey===target)return
+ normalizeRoute()
  restore=route==='item'&&target===returnTo
  const opening=target.startsWith('#item/')&&$('#cards')
- const old=opening?all('.media').find(a=>a.hash===target):restore?$('.inner .full > :first-child'):null
+ const old=opening?all('.media').find(a=>'#item/'+pageId(a.pathname)===target):restore?$('.inner .full > :first-child'):null
  const box=old?.getBoundingClientRect()
  if(!box||box.bottom<=0||box.top>=innerHeight||transition||!document.startViewTransition||reduced.matches){
   transition?.skipTransition()
@@ -376,7 +388,7 @@ function navigate(){
  const id=item?.id
  old.style.viewTransitionName='cover'
  transitionTo('detail',async()=>{
-  if((location.hash||'#home')!==target)return
+  if(routeKey()!==target)return
   render()
   const dest=opening?$('.inner .full > :first-child'):cardCover(id)
   if(!dest)return
@@ -405,7 +417,7 @@ function remember(id){
  recent=id?[id,...recent.filter(k=>k!==id)].slice(0,3):[]
  try{sessionStorage.setItem('blinkRecent',JSON.stringify(recent))}catch{}
 }
-const searchText=blog.map(x=>[x.title,x.author,x.platform,x.tag,x.summary,x.body,...(x.blocks||[]).map(b=>[b.title,b.runs?.map(r=>r.t).join('')].join(' '))].join(' ').toLowerCase())
+const searchText=blog.map(x=>[x.title,x.author,x.platform,x.tag,x.summary,x.body,x.translation,...(x.blocks||[]).map(b=>[b.title,b.runs?.map(r=>r.t).join('')].join(' '))].join(' ').toLowerCase())
 function search(){
  const q=term.value.toLowerCase().trim()
  const match=s=>s.toLowerCase().includes(q)
@@ -416,7 +428,7 @@ function search(){
  const actions=[
   ['stars','我的收藏','#stars','书签 收藏夹'],
   [dark?'sun':'moon',dark?'切换至浅色模式':'切换至深色模式','','主题 夜间 白天 黑暗 外观 明暗'],
-  ['compose','打开创作台','./send/','管理 新建 手机发布 写作'],
+  ['compose','打开创作台','/send/','管理 新建 手机发布 写作'],
   ['palette',hot?'切换至皇家蓝与白色':'切换至热红与柔米色','','主题 配色 颜色 换肤']
  ].filter(([k,label,href,keys])=>match(label+' '+keys)).map(([k,label,href])=>{
   const el=href?'a':'button'
@@ -496,6 +508,15 @@ document.addEventListener('click',async e=>{
  if(!e.target.closest('.sorter'))sortOpen(false)
  const link=e.target.closest('a')
  if(link?.classList.contains('skip')){e.preventDefault();page.focus();return}
+ if(link&&link.origin===location.origin&&!link.target&&!e.defaultPrevented&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey&&!e.button&&
+   (link.getAttribute('href')?.startsWith('#')||pageId(link.pathname))){
+  e.preventDefault()
+  const dest=link.hash?'/'+link.hash:link.pathname
+  if(link.closest('#rail')){setDrawer(false);if(mobile.matches)$('#openNav').focus({preventScroll:true})}
+  if(dest===location.pathname+location.hash||dest==='/#home'&&routeKey()==='#home')window.scrollTo(0,0)
+  else{history.pushState(null,'',dest);navigate()}
+  return
+ }
  if(link?.hash){
   if(link.closest('#rail')){setDrawer(false);if(mobile.matches)$('#openNav').focus({preventScroll:true})}
   if(link.hash===location.hash&&!link.classList.contains('skip'))window.scrollTo(0,0)
@@ -518,5 +539,6 @@ document.addEventListener('click',async e=>{
 })
 if('scrollRestoration' in history)history.scrollRestoration='manual'
 window.onhashchange=navigate
-init();render()
+window.onpopstate=navigate
+normalizeRoute();init();render()
 

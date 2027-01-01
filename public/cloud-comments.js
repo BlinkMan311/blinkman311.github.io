@@ -40,7 +40,13 @@ window.BlinkCommentAPI=(()=>{
    if(!review){
     const nick=data.nick.trim()||'访客'
     if(/^(blinkman|站主|管理员)$/i.test(nick))throw Error('这是站主保留昵称，请更换。')
-    return request('','POST',{item:data.item,body:data.body.trim(),nick})
+    const accepted=await request('','POST',{item:data.item,body:data.body.trim(),nick})
+    if(location.hostname==='blinkman311.github.io'){
+     fetch(host+'/functions/v1/studio-data',{method:'POST',keepalive:true,credentials:'omit',
+      referrerPolicy:'no-referrer',redirect:'error',headers:{apikey:publishableKey,'Content-Type':'application/json'},
+      body:JSON.stringify({action:'notice',item:data.item})}).catch(()=>{})
+    }
+    return accepted
    }
    const rows=await request('id=eq.'+encodeURIComponent(data.id)+'&state=eq.'+encodeURIComponent(data.from),'PATCH',{state:data.to})
    if(!rows.length)throw Error('状态已改变，请刷新查看。')

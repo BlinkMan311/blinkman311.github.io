@@ -5,7 +5,7 @@ function url(s){
   if(!s||!/^(https?):\/\/[^\s<>"'\\]+$/i.test(s))return ''
   try{const u=new URL(s);return u.username||u.password?'':u.href}catch{return ''}
 }
-const pic=(s,prefix='')=>/^[a-z0-9_-]+\.(png|jpe?g|webp|avif|gif)$/i.test(s)?prefix+s:url(s)
+const pic=(s,prefix='/')=>/^[a-z0-9_-]+\.(png|jpe?g|webp|avif|gif)$/i.test(s)?prefix+s:url(s)
 const a=(u,t)=>'<a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+t+'</a>'
 const names={image:'图片',file:'文件',video:'视频',audio:'音频',link:'链接',import:'导入正文'}
 function runs(rs){
@@ -118,7 +118,7 @@ document.addEventListener('error',event=>{
  const info=node.parentNode.querySelector('.bm-unavailable')
  if(info)info.hidden=false
 },true)
-function render(blocks,prefix='',edit=false){
+function render(blocks,prefix='/',edit=false){
  return blocks.map(b=>{
   const k=!edit&&b.kind==='link'?mediaKind(b.url)||'link':b.kind
   if(k==='hr')return '<hr>'
@@ -136,7 +136,8 @@ function render(blocks,prefix='',edit=false){
     return '<figure contenteditable="false" data-kind="'+k+'" data-url="'+esc(b.url)+'" data-title="'+esc(b.title)+'"'+attrs+'>'+item+'</figure>'
    }
    if(['image','video','audio'].includes(k))return media(b,u,k,title)
-   return '<div class="bm-attach">'+a(u,item)+'</div>'
+   const model=window.BlinkModels?.render(b,u)
+   return model||'<div class="bm-attach">'+a(u,item)+'</div>'
   }
   const tag=({p:'p',h2:'h2',h3:'h3',quote:'blockquote',li:'p',caption:'p',code:'pre'})[k]
   if(!tag||!Array.isArray(b.runs))return ''
@@ -155,7 +156,7 @@ function legacy(s){
   return {kind:line.startsWith('## ')?'h2':'p',runs:rs}
  })
 }
-function page(x,prefix=''){
+function page(x,prefix='/'){
  const work=x.type==='work'
  return '<article class="bm-article"><h1>'+esc(x.title)+'</h1><div class="bm-author"><img src="'+prefix+'cat.svg" alt="">Blinkman <time>'+esc(x.date.replaceAll('-','.'))+'</time><span>'+esc(x.tag)+'</span></div>'+render(x.blocks?.length?x.blocks:legacy(x.body),prefix)+(url(x.link)?'<div class="bm-origin">'+a(url(x.link),work?'打开作品 ↗':'阅读原文 ↗')+'</div>':'')+'</article>'
 }
