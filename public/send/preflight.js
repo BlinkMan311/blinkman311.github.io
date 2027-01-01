@@ -115,6 +115,7 @@ window.BlinkPreview=(()=>{
   separator.className='share-divider'
   separator.textContent='正文预览'
   root.append(box,separator,body,origin)
+  window.BlinkStudio?.showTranslation(root,x)
   F.hydrate(root)
  }
  // When the server got only an X player, try the same public oEmbed endpoint

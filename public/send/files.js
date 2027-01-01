@@ -89,7 +89,7 @@ window.BlinkFiles=(()=>{
    badge.textContent=(edit?'本机 · ':'')+size(f.size)
    const kind=node.dataset.kind
    if(edit&&kind!=='image'&&kind!=='video')continue
-   if(kind==='file')continue
+   if(kind==='file'){window.BlinkModels?.attach(node,f,node.dataset.title);continue}
    const media=document.createElement(kind==='image'?'img':kind),url=URL.createObjectURL(f)
    handles.set(node,url)
    if(kind==='image')media.alt=node.dataset.title

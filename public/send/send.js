@@ -195,5 +195,6 @@ const studio=window.startStudio({dispatch,tell,panel,connected:()=>!!access,busy
 const reader=window.BlinkPreview.start({parse,studio})
 init().then(()=>{
  if(location.hash==='#review')$('sections').querySelector('[data-mode=review]').click()
+ if(location.hash==='#data')$('sections').querySelector('[data-mode=data]').click()
 })
 })()

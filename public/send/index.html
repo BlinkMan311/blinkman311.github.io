@@ -2,6 +2,7 @@
 <html lang="zh-CN" class="studio-locked">
 <head>
 <meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; frame-src https://mp.weixin.qq.com/mp/readtemplate https://v.qq.com/txp/iframe/player.html https://player.bilibili.com https://www.youtube-nocookie.com https://platform.twitter.com https://player.vimeo.com;  style-src 'self'; connect-src 'self' https://publish.x.com/oembed https://api.github.com https://qwoxddbxdpdrgxojjggq.supabase.co https://qwoxddbxdpdrgxojjggq.storage.supabase.co; img-src 'self' https: data: blob:; media-src 'self' https: blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
@@ -10,12 +11,16 @@
 <link rel="apple-touch-icon" href="../cat.svg?v=media6">
 <link rel="stylesheet" href="send.css?v=preview9"><link rel="stylesheet" href="../story.css?v=media7"><link rel="stylesheet" href="../comments.css?v=media6">
 <title>Blinkman 创作台</title>
-<script src="frame.js?v=media6"></script><script defer src="../story.js?v=covers8"></script>
-<script defer src="privacy.js?v=media6"></script><script defer src="files.js?v=media6"></script><script defer src="covers.js?v=covers8"></script><script defer src="../storage-config.js"></script><script defer integrity="sha384-+YDM5qeRF3T05pMKg7z8vB3K3JMJnrr8MVMAE3ohuTzHnQm00DDom022cb6P8fR/" src="auth.min.js?v=2.121.0"></script><script defer src="../owner.js?v=media6"></script>
-<script defer src="../content.js"></script><script defer src="../cloud-comments.js?v=media6"></script><script defer src="../comments.js?v=media6"></script>
-<script defer src="uploads.js?v=media6"></script><script defer src="preflight.js?v=preview10"></script><script defer src="compose.js?v=preview9"></script><script defer src="send.js?v=preview9"></script>
+<script src="frame.js?v=media6"></script><script defer src="../story.js?v=six1"></script>
+<script defer src="privacy.js?v=media6"></script><script defer src="files.js?v=six1"></script><script defer src="covers.js?v=covers8"></script><script defer src="../storage-config.js"></script><script defer integrity="sha384-+YDM5qeRF3T05pMKg7z8vB3K3JMJnrr8MVMAE3ohuTzHnQm00DDom022cb6P8fR/" src="auth.min.js?v=2.121.0"></script><script defer src="../owner.js?v=media6"></script>
+<script defer src="../content.js"></script><script defer src="../cloud-comments.js?v=six1"></script><script defer src="../comments.js?v=media6"></script>
+<script defer src="uploads.js?v=media6"></script><script defer src="preflight.js?v=six1"></script><script defer src="compose.js?v=six1"></script><script defer src="send.js?v=six1"></script>
 <link rel="stylesheet" href="../palette.css?v=1">
 <script defer src="../palette.js?v=1"></script>
+<link rel="stylesheet" href="../extras.css?v=six1">
+<link rel="stylesheet" href="studio.css?v=six1">
+<script defer src="../models.js?v=six1"></script>
+<script defer src="studio.js?v=six1"></script>
 </head>
 <body class="studio"><main>
 <header><img src="../cat.svg" width="38" alt=""><strong>Blinkman</strong><div class="colors" role="group" aria-label="主题配色"><button type="button" data-color="royal" title="皇家蓝与白色" aria-label="皇家蓝与白色"></button><button type="button" data-color="hot" title="热红与柔米色" aria-label="热红与柔米色"></button></div><button id="settings" aria-expanded="false">连接设置</button></header>
@@ -27,6 +32,7 @@
 <section id="setup" hidden>
 <h2>站主账号</h2>
 <div class="ownerRow"><span id="ownerStatus" role="status">正在检查登录状态…</span><button id="loginOwner" hidden>登录站主账号</button><button id="endSession" hidden>退出站主</button></div>
+<div class="service-actions"><button id="setupWx">微信审核提醒</button><button id="setupAi">DeepSeek 接口</button></div>
 <h2>GitHub 发布授权</h2>
 <p>仅限站主。用 BlinkMan311 登录，<a href="https://github.com/settings/personal-access-tokens/new?name=Blinkman-share&amp;target_name=BlinkMan311&amp;actions=write&amp;expires_in=90" target="_blank" rel="noopener noreferrer">创建精细授权令牌 ↗</a>。选 Only select repositories，只选 blinkman311.github.io，将 Actions 设为 Read and write，保留默认的 Metadata 读取权限。</p>
 <label>令牌<input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" autocapitalize="none"></label>
@@ -34,7 +40,7 @@
 <p>令牌仅发给 GitHub。请勿发给别人。只在私人设备上记住，使用此浏览器的人也能发布。到期后需重新连接。</p>
 <p id="authStatus" role="status"></p><div class="row"><button id="bind">验证连接</button><button id="forget" hidden>断开 GitHub</button></div>
 </section>
-<nav id="sections" aria-label="创作类型"><button data-mode="share" aria-pressed="true">分享</button><button data-mode="post">文章</button><button data-mode="work">作品</button><button data-mode="manage">管理</button><button data-mode="review" aria-controls="moderation">审核<span id="pendingBadge" hidden></span></button></nav>
+<nav id="sections" aria-label="创作类型"><button data-mode="share" aria-pressed="true">分享</button><button data-mode="post">文章</button><button data-mode="work">作品</button><button data-mode="manage">管理</button><button data-mode="review" aria-controls="moderation">审核<span id="pendingBadge" hidden></span></button><button data-mode="data" aria-controls="insights">数据</button></nav>
 <h1 id="heading">分享<span>新发现</span></h1>
 <p id="hint" role="status">粘贴公开链接，自动识别封面、标题和正文。确认后才会发布。</p>
 <section id="composer">
@@ -46,11 +52,11 @@
 <button id="resumeShare" hidden>继续编辑本机草稿</button>
 <div id="shareResult" hidden>
  <div class="row share-controls"><strong id="resultLabel">分享预览</strong><button id="editShare">修改内容</button><button id="verifyShare" class="primary">核对发布</button></div>
- <p id="readNotice"></p><div id="resultPage"></div>
+ <p id="readNotice"></p><button id="helpShare" type="button">DeepSeek 翻译与摘要</button><div id="resultPage"></div>
 </div>
 </section>
 <section hidden id="writer">
-<div class="row"><span id="draft" role="status"></span><button id="reset">新建</button></div>
+<div class="row"><span id="draft" role="status"></span><button id="assistantButton">DeepSeek 助手</button><button id="reset">新建</button></div>
 <input id="subject" aria-label="标题" maxlength="100" placeholder="写一个标题">
 <div id="shareFields" hidden>
 <label>推荐语 <small>选填，会显示在正文开头</small><textarea id="note" rows="2" maxlength="3000" placeholder="为什么推荐这篇内容？"></textarea></label>
@@ -62,11 +68,12 @@
 <div id="writerCover"></div>
 <label id="externalLabel">原文或作品网址<input id="external" inputmode="url" placeholder="选填，https://…"></label>
 </details>
+<details id="translationBlock"><summary>中文译文 <small id="translationState">选填</small></summary><p>保存译文后，帖子保留原文并提供原文与译文切换。内容有改动时请同步检查。</p><textarea id="translation" rows="6" maxlength="45000" aria-label="读者可切换的中文译文" placeholder="可手动粘贴，或从 DeepSeek 助手采用译文"></textarea></details>
 <div id="toolbar" aria-label="正文排版">
 <button data-format="p">正文</button><button data-format="h2">小标题</button><button data-format="bold"><strong>加粗</strong></button><button data-format="mark">高亮</button><button data-format="blockquote">引用</button><button data-format="center">居中</button><button data-format="list">列表</button><button data-format="line">分隔</button><button data-format="undo">撤销</button></div>
 <div class="bm-article" id="editor" contenteditable="true" role="textbox" aria-label="正文内容" aria-multiline="true" data-placeholder="在这里写正文，或直接粘贴自己的公众号图文…"></div>
 <div id="insert" role="group" aria-label="插入附件"></div>
-<p id="filehint">照片和视频先在本机转换并清理位置、设备和拍摄时间。确认发布时只上传处理后的版本，每个文件最多 50 MB。请自行检查画面和声音。</p>
+<p id="filehint">照片和视频先在本机转换并清理位置、设备和拍摄时间。确认发布时只上传处理后的版本，每个文件最多 50 MB。3D 模型支持 STL 和自包含 GLB。请自行检查画面、声音和模型中的作者信息。</p>
 <p id="writerInfo" role="status"></p>
 <div id="actions" class="row"><button id="preview">排版预览</button><button id="submitStory" class="primary">检查并发布</button></div>
 </section>
@@ -76,8 +83,55 @@
 <div id="reviewPanel" class="review" hidden>
 <div class="ownerRow"><span id="reviewSession"></span><button id="refresh">刷新</button><button id="logout">退出站主</button></div>
 <nav aria-label="评论状态"><button data-state="pending" aria-pressed="true">待审核 <span>0</span></button><button data-state="public" aria-pressed="false">已公开 <span>0</span></button><button data-state="rejected" aria-pressed="false">已拒绝 <span>0</span></button></nav>
-<div id="notice" role="status"></div><div id="queue" aria-live="polite"></div>
+<button id="openWx">微信审核提醒设置</button><div id="notice" role="status"></div><div id="queue" aria-live="polite"></div>
 </div></section>
+<section id="insights" hidden aria-labelledby="heading">
+ <div id="dataGate"><p>登录站主账号后才能查看数据和设置服务。</p><button id="dataLogin" class="primary">登录站主账号</button></div>
+ <div id="dataPanel" hidden>
+  <div class="stats-line"><div id="periods" role="group" aria-label="统计周期"><button data-days="1">今天</button><button data-days="7" aria-pressed="true">近 7 天</button><button data-days="30">近 30 天</button></div><button id="reloadData">刷新</button></div>
+  <div class="stats-line stats-shortcuts"><span id="statsHint" role="status"></span><div><button id="goWx">微信提醒</button><button id="goAi">DeepSeek 设置</button></div></div>
+  <div id="numbers"></div>
+  <section class="bm-stat"><div class="stats-line"><h2>站点检查</h2><button id="checkSite">开始检查</button></div>
+   <p>从当前设备检查首页、创作台、订阅和帖子能否打开。响应耗时和异常仅代表这次检查。</p>
+   <div id="siteTests" role="status"></div>
+  </section>
+  <section class="bm-stat integrations"><h2>服务设置</h2>
+   <p>密钥由站主授权后保存在 Supabase Vault。页面只显示连接状态，手机和电脑共用。</p>
+   <details id="wxConfig"><summary>微信审核提醒 <small id="wxState">未读取</small></summary>
+    <p>在 <a href="https://sct.ftqq.com/" target="_blank" rel="noopener noreferrer">Server 酱 Turbo ↗</a> 扫码绑定微信，关注后复制 SendKey。只发送待审数量与审核入口。两分钟内至多提醒一次，每天最多尝试 5 次，含测试。</p>
+    <label>SendKey<input type="password" id="wxSecret" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="SCT…" maxlength="183"></label>
+    <div class="service-actions"><button id="wxConnect" class="primary">保存并启用</button><button id="wxTest" hidden>发送测试</button><button id="wxOff" hidden>断开</button></div>
+    <p id="wxStatus" role="status"></p>
+   </details>
+   <details id="aiConfig"><summary>DeepSeek 接口 <small id="aiState">未读取</small></summary>
+    <p>可选服务。<a target="_blank" rel="noopener noreferrer" href="https://platform.deepseek.com/api_keys">获取 API Key ↗</a>。官方 API <a target="_blank" rel="noopener noreferrer" href="https://api-docs.deepseek.com/zh-cn/quick_start/pricing">按用量收费 ↗</a>。保存时不会调用模型。仅主动点击发送时处理所选文字。</p>
+    <label>API 地址<input type="url" id="aiBase" autocomplete="off" spellcheck="false" value="https://api.deepseek.com" inputmode="url" maxlength="90"></label>
+    <p>仅允许 DeepSeek 官方 HTTPS 接口，可填写根地址、/v1 或 /chat/completions。</p>
+    <label>模型<select id="aiModel"><option value="deepseek-flash">deepseek-flash</option><option value="deepseek-v4-pro">deepseek-v4-pro</option></select></label>
+    <label>API Key<input type="password" id="aiSecret" placeholder="sk-…" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="253"></label>
+    <div class="service-actions"><button class="primary" id="aiConnect">保存设置</button><button id="aiOff" hidden>断开</button></div>
+    <p id="aiStatus" role="status"></p>
+   </details>
+  </section>
+ </div>
+</section>
+<dialog id="assistant" aria-labelledby="aiHeading">
+ <div class="stats-line"><h2 id="aiHeading">DeepSeek 创作助手</h2><button id="aiClose">返回</button></div>
+ <p>只会发送下框中的文字。请删去私人信息和无权分享的内容。不会附带文件、密钥或评论。</p>
+ <div id="aiReady" role="status"></div><button id="aiSetup" hidden>配置 DeepSeek</button>
+ <label>准备发送的文字<textarea id="aiInput" rows="7" placeholder="粘贴或节选正文"></textarea></label>
+ <div class="stats-line"><small id="aiLength"></small><button id="aiRestore">重新提取正文</button></div>
+ <div class="service-actions" id="aiActions"><button id="doTranslate" class="primary" disabled>发送并翻译</button><button id="doSuggest" disabled>发送并生成摘要与标签</button></div>
+ <p id="aiResult" role="status"></p>
+ <div id="aiReview" hidden>
+  <div id="translationReview" hidden><label>中文译文<textarea id="translated" rows="7" maxlength="45000"></textarea></label><p>采用后原文会保留，读者可切换查看译文。发送节选时，请在译文中标明范围。</p></div>
+  <div id="suggestReview" hidden><label>摘要<input id="suggestSummary" maxlength="160"></label>
+   <label>分类<input id="suggestTag" maxlength="12"></label><div id="tagChoices"></div>
+   <label id="suggestNoteLabel">推荐语<textarea id="suggestNote" rows="2" maxlength="300"></textarea></label>
+  </div>
+  <button id="aiApply" class="primary">采用到草稿</button>
+ </div>
+</dialog>
 <dialog id="coverDialog" aria-labelledby="coverTitle">
 <h2 id="coverTitle">设置封面</h2><p id="coverPost"></p><div id="manageCover"></div>
 <p id="manageStatus" role="status"></p><div class="row"><button id="cancelCover">取消</button><button class="primary" id="applyCover">保存封面</button></div></dialog>

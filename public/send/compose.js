@@ -2,7 +2,7 @@
 window.startStudio=({dispatch,tell,panel,connected,busy})=>{
  const $=id=>document.getElementById(id), S=window.BlinkStory, editor=$('editor')
  const F=window.BlinkFiles,U=window.BlinkUploads
- const types={post:'文章',work:'作品',share:'分享'},titles={post:'写文章',work:'发布作品',share:'分享新发现',manage:'内容管理',review:'评论审核',edit:'编辑分享',reviewShare:'编辑新分享'}
+ const types={post:'文章',work:'作品',share:'分享'},titles={post:'写文章',work:'发布作品',share:'分享新发现',manage:'内容管理',review:'评论审核',data:'数据中心',edit:'编辑分享',reviewShare:'编辑新分享'}
  const fields=['subject','intro','tag','external']
  const cover=coverPicker('writerCover',save),manager=coverPicker('manageCover')
  let coverTarget=null,coverBusy=false,processing=false
@@ -89,7 +89,7 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
  }
  function read(){
   const source=mode==='reviewShare'?{note:$('note').value.trim(),author:$('originalAuthor').value.trim()}:{}
-  return {...model,...source,title:$('subject').value.trim(),summary:$('intro').value.trim(),tag:$('tag').value.trim(),...cover.options(),link:$('external').value.trim(),blocks:parse(editor).blocks}
+  return {...model,...source,translation:$('translation').value.trim(),title:$('subject').value.trim(),summary:$('intro').value.trim(),tag:$('tag').value.trim(),...cover.options(),link:$('external').value.trim(),blocks:parse(editor).blocks}
  }
  function asPost(x){
   if(!x.reviewedShare)return x
@@ -120,6 +120,9 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
   const reviewing=mode==='reviewShare'
   if(reviewing)Object.assign(model,{reviewedShare:true,source:x.source,sourceCovers:x.sourceCovers||[],platform:x.platform})
   $('shareFields').hidden=!reviewing
+  $('translation').value=x.translation||''
+  $('translationBlock').open=!!x.translation
+  $('translationState').textContent=x.translation?'已添加':'选填'
   $('note').value=reviewing?x.note||'':''
   $('originalAuthor').value=reviewing?x.author||'':''
   $('external').readOnly=reviewing
@@ -162,13 +165,14 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
   $('writer').hidden=!isWriter()
   $('manager').hidden=mode!=='manage'
   $('moderation').hidden=mode!=='review'
-  if(mode==='review'||location.hash==='#review'){
-   history.replaceState(history.state,'',location.pathname+location.search+(mode==='review'?'#review':''))
+  $('insights').hidden=mode!=='data'
+  if(['review','data'].includes(mode)||['#review','#data'].includes(location.hash)){
+   history.replaceState(history.state,'',location.pathname+location.search+(['review','data'].includes(mode)?'#'+mode:''))
   }
   document.dispatchEvent(new CustomEvent('blink-section',{detail:mode}))
   $('sections').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===(mode==='edit'?'manage':mode==='reviewShare'?'share':mode)))
   $('heading').textContent=titles[mode]
-  tell(({post:'直接写作，或粘贴自己的公众号图文。',work:'用一页展示文字、图片、视频和附件。',manage:'编辑已发布的内容，也可单独更换封面。',review:'审核通过后，评论才会显示在对应帖子下。',share:'粘贴公开链接，自动识别封面、标题和正文。确认后才会发布。',edit:'修改卡片文字和配图。',reviewShare:'可更换封面、修改标题和正文。发布时会保留下面的原文地址。'})[mode])
+  tell(({post:'直接写作，或粘贴自己的公众号图文。',work:'用一页展示文字、图片、视频和附件。',manage:'编辑已发布的内容，也可单独更换封面。',data:'仅站主可见。按北京时间统计，访客数按浏览器估算。',review:'审核通过后，评论才会显示在对应帖子下。',share:'粘贴公开链接，自动识别封面、标题和正文。确认后才会发布。',edit:'修改卡片文字和配图。',reviewShare:'可更换封面、修改标题和正文。发布时会保留下面的原文地址。'})[mode])
   if(isWriter()){
     const d=currentDraft()
     const restore=d&&(!existing||same&&(mode==='reviewShare'||confirm('有这条内容的本机草稿，要继续编辑草稿吗？')))
@@ -223,7 +227,7 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
   const html=clip.getData('text/html'),plain=clip.getData('text/plain')
   const single=normalUrl(plain.trim())
   if(single&&!/\s/.test(plain.trim())&&!/<(?:img|video|audio)\b/i.test(html)){
-   const kind=S.mediaKind(single)||(/\.(zip|rar|pdf|docx?|xlsx?|stl|step|3mf)(?:[?#]|$)/i.test(single)?'file':mode==='reviewShare'?'link':'import')
+   const kind=S.mediaKind(single)||(/\.(zip|rar|pdf|docx?|xlsx?|stl|glb|step|3mf)(?:[?#]|$)/i.test(single)?'file':mode==='reviewShare'?'link':'import')
    insert(S.render([{kind,url:single,title:''}],'../',true)+'<p><br></p>')
    $('writerInfo').textContent=kind==='import'?'发布时导入此网页的正文。请确认有权分享，普通引用请用「链接 → 普通链接」。':kind==='link'?'已作为原文中的普通链接保留。':'已插入外部媒体或文件，内容将从来源站加载。'
    return
@@ -241,6 +245,7 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
  const drawings={
   image:'M4 3h16v18H4z M4 16l5-5 4 4 3-3 4 4 M15 8h1',
   video:'M3 5h12v14H3z M15 10l6-4v12l-6-4',
+  model:'M12 2 3 7v10l9 5 9-5V7z M3 7l9 5 9-5M12 12v10',
   audio:'M9 17V5l11-2v13M9 17a3 3 0 1 1-3-3h3M20 16a3 3 0 1 1-3-3h3',
   file:'M5 2h9l5 5v15H5z M14 2v6h5M9 13h6M9 17h4',
   link:'M10 14l4-4M8 11l-2 2a4 4 0 1 0 5 5l2-2M16 13l2-2a4 4 0 1 0-5-5l-2 2'
@@ -248,12 +253,14 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
  for(const k of Object.keys(drawings)){
   const b=document.createElement(k==='link'?'button':'label')
   b.className='pick'
-  b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+drawings[k]+'"/></svg>'+S.names[k]
+  const label=k==='model'?'3D 模型':S.names[k]
+  b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+drawings[k]+'"/></svg>'+label
   if(k==='link')b.onclick=()=>openAsset(mode==='reviewShare'?'link':'import',null)
   else{
    const input=document.createElement('input')
-   input.type='file';input.multiple=true;input.setAttribute('aria-label','选择'+S.names[k])
-   if(k!=='file')input.accept=k==='image'?'image/*,.heic,.heif':k+'/*'
+   input.type='file';input.multiple=true;input.setAttribute('aria-label','选择'+label)
+   if(k==='model')input.accept='.stl,.glb'
+   else if(k!=='file')input.accept=k==='image'?'image/*,.heic,.heif':k+'/*'
    input.onchange=()=>{const files=[...input.files];input.value='';addFiles(files,k)}
    b.append(input)
   }
@@ -262,12 +269,17 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
  async function addFiles(files,kind){
   if(!files.length||!isWriter()||insertRow.inert)return
   keep()
+  if(kind==='model'&&files.some(f=>!/[.](stl|glb)$/i.test(f.name))){$('writerInfo').textContent='请选择 STL 或自包含 GLB 模型。';return}
   if(files.some(f=>f.size>50000000)){$('writerInfo').textContent='单个文件不能超过 50 MB，较大的视频请使用链接。';return}
   const info=$('writerInfo')
   processing=true
   info.textContent='正在本机准备附件…'
   insertRow.inert=$('sections').inert=$('actions').inert=$('reset').inert=true
   try{
+   if(kind==='model'){
+    for(const f of files)window.BlinkModels.inspect(await f.arrayBuffer(),f.name.split('.').pop().toLowerCase())
+    kind='file'
+   }
    const blocks=await F.save(files,kind,msg=>info.textContent=msg)
    insert(blocks.map(b=>F.element(b)).join('')+'<p><br></p>')
    await F.hydrate(editor,true)
@@ -335,6 +347,7 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
    else insert(code+'<p><br></p>')
  }
 
+ $('assistantButton').onclick=()=>window.BlinkStudio?.assist(read(),mode==='reviewShare')
  function input(mode,x){
   return {mode,entry:JSON.stringify(x)}
  }
@@ -343,7 +356,7 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
   const data=input('保存创作',asPost(x))
   const limit=62000-170*F.count(x)
   if(payloadSize(data)<=limit)return data
-  if(x.type==='share'&&window.CompressionStream&&payloadSize(data.entry)<990000){
+  if(window.CompressionStream&&payloadSize(data.entry)<990000){
    const stream=new Blob([data.entry]).stream().pipeThrough(new CompressionStream('gzip'))
    const bytes=new Uint8Array(await new Response(stream).arrayBuffer())
    if(bytes.length<46500){
@@ -354,6 +367,7 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
   throw Error('内容太长，请删减或拆分后再发布。完整草稿仍保存在本机。')
  }
  function validate(x){
+  if(x.translation?.length>45000)return '译文最多 45000 个字符，请分篇发布。'
   if(!x.title||!x.blocks.some(b=>b.kind!=='hr'))return '请填写标题并添加正文或资源。'
   if(x.type!=='share'&&x.blocks.length>600)return '最多 600 个段落，请分篇发布。'
   if(x.type==='share'&&asPost(x).blocks.length>1400)return '分享最多 1400 个段落，请删减后再发布。'
@@ -382,7 +396,7 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
   if(x.blocks.some(b=>b.kind==='import'))$('checkInfo').textContent+=' 网页会在发布时导入正文，请确认有权分享。'
   $('uploadStatus').textContent=''
   $('proof').showModal()
-  if(!x.reviewedShare)F.hydrate($('sample'))
+  if(!x.reviewedShare){F.hydrate($('sample'));window.BlinkStudio?.showTranslation($('sample'),x)}
   $('proof').scrollTop=0
  }
  $('preview').onclick=()=>{
@@ -435,7 +449,7 @@ window.startStudio=({dispatch,tell,panel,connected,busy})=>{
   const entries=items.filter(x=>(by==='all'||x.type===by)&&[x.title,x.tag,x.body,x.summary].join(' ').toLowerCase().includes(q))
   $('stat').textContent='已发布 '+entries.length+' 项'
   $('kinds').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.kind===by))
-  $('entries').innerHTML=entries.map(x=>'<article data-id="'+S.esc(x.id)+'"><small>'+types[x.type]+' · '+S.esc(x.date)+'</small><h3>'+S.esc(x.title)+'</h3><div class="row"><a href="../#item/'+encodeURIComponent(x.id)+'" target="_blank" rel="noopener">查看 ↗</a>'+(x.type==='share'&&x.link&&!x.blocks?.length?'<button data-op="complete">补全原文</button>':'')+'<button data-op="cover">封面</button><button data-op="edit">编辑</button><button data-op="remove">撤下</button></div></article>').join('')
+  $('entries').innerHTML=entries.map(x=>'<article data-id="'+S.esc(x.id)+'"><small>'+types[x.type]+' · '+S.esc(x.date)+'</small><h3>'+S.esc(x.title)+'</h3><div class="row"><a href="../p/'+encodeURIComponent(x.id)+'/" target="_blank" rel="noopener">查看 ↗</a>'+(x.type==='share'&&x.link&&!x.blocks?.length?'<button data-op="complete">补全原文</button>':'')+'<button data-op="cover">封面</button><button data-op="edit">编辑</button><button data-op="remove">撤下</button></div></article>').join('')
  }
  $('filter').oninput=listing
  $('kinds').onclick=e=>{if(e.target.dataset.kind){by=e.target.dataset.kind;listing()}}
