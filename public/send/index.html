@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; frame-src https://mp.weixin.qq.com/mp/readtemplate https://v.qq.com/txp/iframe/player.html https://player.bilibili.com https://www.youtube-nocookie.com https://platform.twitter.com https://player.vimeo.com;  style-src 'self'; connect-src 'self' blob: https://publish.x.com/oembed https://api.github.com https://qwoxddbxdpdrgxojjggq.supabase.co https://qwoxddbxdpdrgxojjggq.storage.supabase.co; img-src 'self' https: data: blob:; media-src 'self' https: blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; frame-src https://mp.weixin.qq.com/mp/readtemplate https://v.qq.com/txp/iframe/player.html https://player.bilibili.com https://www.youtube-nocookie.com https://platform.twitter.com https://player.vimeo.com;  style-src 'self'; connect-src 'self' blob: https://publish.x.com/oembed https://api.fxtwitter.com/status/ https://api.github.com https://qwoxddbxdpdrgxojjggq.supabase.co https://qwoxddbxdpdrgxojjggq.storage.supabase.co; img-src 'self' https: data: blob:; media-src 'self' https: blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="theme-color" content="#1D4ED8">
 <link rel="icon" href="../cat.svg?v=media6">
 <link rel="apple-touch-icon" href="../cat.svg?v=media6">
@@ -14,7 +14,7 @@
 <script src="frame.js?v=media6"></script><script defer src="../story.js?v=six1"></script>
 <script defer src="privacy.js?v=media6"></script><script defer src="files.js?v=six1"></script><script defer src="covers.js?v=covers8"></script><script defer src="../storage-config.js"></script><script defer integrity="sha384-+YDM5qeRF3T05pMKg7z8vB3K3JMJnrr8MVMAE3ohuTzHnQm00DDom022cb6P8fR/" src="auth.min.js?v=2.121.0"></script><script defer src="../owner.js?v=media6"></script>
 <script defer src="../content.js"></script><script defer src="../cloud-comments.js?v=six1"></script><script defer src="../comments.js?v=media6"></script>
-<script defer src="uploads.js?v=media6"></script><script defer src="preflight.js?v=six1"></script><script defer src="compose.js?v=paste1"></script><script defer src="send.js?v=six1"></script>
+<script defer src="uploads.js?v=media6"></script><script defer src="preflight.js?v=xposter1"></script><script defer src="compose.js?v=paste1"></script><script defer src="send.js?v=six1"></script>
 <link rel="stylesheet" href="../palette.css?v=1">
 <script defer src="../palette.js?v=1"></script>
 <link rel="stylesheet" href="../extras.css?v=parts1">
@@ -47,7 +47,7 @@
 <div class="row"><label for="source">分享链接</label><button id="clip">粘贴链接</button></div>
 <textarea rows="2" id="source" maxlength="8000" placeholder="粘贴微信文章、X 帖子、B 站视频等链接或分享文字…" autocomplete="off" spellcheck="false" aria-describedby="clean"></textarea>
 <div id="recognition"><output id="clean" aria-live="polite"></output><button id="cancelRead" hidden>取消</button></div>
-<p id="linkHelp">登录站主后自动读取公开网页。预览不会发帖，媒体仍从原站加载。X 链接可能由浏览器直接向 X 查询。</p>
+<p id="linkHelp">登录后自动识别，预览不会发帖。分享 X 时，可能会用公开帖子编号向 FxTwitter 查询封面。发布时网站只保存小封面，视频留在原站。</p>
 <div id="readActions" class="row"><button id="retryRead" hidden>重新识别</button><button id="manual" hidden>手动填写</button></div>
 <button id="resumeShare" hidden>继续编辑本机草稿</button>
 <div id="shareResult" hidden>

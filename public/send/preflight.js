@@ -84,7 +84,15 @@ window.BlinkPreview=(()=>{
    box.prepend(img)
    const load=async i=>{
     const current=urls[i]
-    if(!current){img.remove();box.dataset.unavailable='true';return}
+    if(!current){
+     img.remove();box.dataset.unavailable='true'
+     if(x.reviewedShare&&x.coverMode!=='custom'&&statusId(x.link)){
+      const note=document.createElement('small')
+      note.textContent='当前网络无法预览 X 封面，发布时网站会尝试保存小封面。'
+      info.append(note)
+     }
+     return
+    }
     let src=S.pic(current,'../')
     if(F.isLocal(current)){
      const file=await F.get(current).catch(()=>null)
@@ -171,6 +179,44 @@ window.BlinkPreview=(()=>{
     summary:str(text,150),author:str(item.author_name,100)||match[1]}
   }catch{return data}finally{clearTimeout(timer);signal.removeEventListener('abort',cancel)}
  }
+ // X oEmbed usually has the full caption but no thumbnail. Send only the public
+ // status ID to the metadata service. Never use a response as HTML or a player.
+ function statusId(link){
+  const match=safe(link).match(/^https?:\/\/(?:(?:www|m|mobile)\.)?(?:x|twitter)\.com\/(?:\w{1,30}|i\/web)\/status(?:es)?\/(\d{5,25})(?:[/?#]|$)/)
+  return match?.[1]||''
+ }
+ const xImage=src=>{
+  const value=safe(src)
+  if(!value)return false
+  const u=new URL(value)
+  return u.origin==='https://pbs.twimg.com'&&!u.hash&&[...u.searchParams.keys()].every(k=>k==='name'||k==='format')&&
+   /^\/(?:amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb|media|card_img)\/(?:[\w-]+\/){0,5}[\w-]+(?:\.(?:jpe?g|webp|png)(?::\w+)?)?$/i.test(u.pathname)
+ }
+ const videoThumb=src=>/^https:\/\/pbs\.twimg\.com\/(?:amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb)\//.test(src)
+ async function withPoster(data,source,signal){
+  const id=statusId(data.link||source),inputId=statusId(source)
+  if(!id||signal.aborted||!['ready','partial'].includes(data.state)||(inputId&&inputId!==id))return data
+  const existing=(data.sourceCovers||[]).filter(xImage)
+  const merge=extra=>({...data,sourceCovers:[...new Set([...extra,...existing])]
+   .sort((a,b)=>Number(videoThumb(b))-Number(videoThumb(a))).slice(0,4)})
+  if(existing.some(videoThumb))return merge([])
+  const ctrl=new AbortController(),cancel=()=>ctrl.abort()
+  const timer=setTimeout(cancel,4000)
+  signal.addEventListener('abort',cancel,{once:true})
+  try{
+   const res=await fetch('https://api.fxtwitter.com/status/'+id,{
+    credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal:ctrl.signal})
+   if(!res.ok||!/^application\/json\b/i.test(res.headers.get('Content-Type'))||Number(res.headers.get('Content-Length'))>600000)return merge([])
+   const text=await res.text()
+   if(text.length>600000)return merge([])
+   const {code,tweet}=JSON.parse(text)
+   if(code!==200||tweet?.id!==id)return merge([])
+   const media=tweet.media||{}
+   const items=[media.videos,media.all,media.photos].flatMap(v=>Array.isArray(v)?v.slice(0,16):[])
+   return merge([...items.map(v=>v?.thumbnail_url),...items.map(v=>v?.url)].filter(xImage))
+  }catch{return merge([])}
+  finally{clearTimeout(timer);signal.removeEventListener('abort',cancel)}
+ }
  async function identify(source,signal){
   const token=await owner.token()
   if(signal.aborted)throw Error()
@@ -180,8 +226,8 @@ window.BlinkPreview=(()=>{
    body:JSON.stringify({url:source})})
   if(!res.ok)throw Object.assign(Error(),{status:res.status})
   const data=await res.json()
-  if(['partial','unavailable'].includes(data.state)&&!data.reason)return browserPost(data,source,signal)
-  return data
+  const doc=['partial','unavailable'].includes(data.state)&&!data.reason?await browserPost(data,source,signal):data
+  return withPoster(doc,source,signal)
  }
  function start({parse,studio}){
   let current='',serial=0,timer=0,request=null,status='',result=null,hint='',wasEditing=false
@@ -259,7 +305,9 @@ window.BlinkPreview=(()=>{
      if(old)return show(old,'existing','编辑原分享会保留已有评论和原帖地址。')
      const partial=data.state==='partial'||!doc.blocks.length||!doc.title
      const problem=Object.hasOwn(problems,data.reason)?problems[data.reason]:''
+     const missingPoster=statusId(doc.link)&&!S.coverFor(doc)&&doc.blocks.some(b=>b.kind==='video')
      const note=data.reason==='length'?'原文过长，请手动粘贴需要分享的内容。':
+      missingPoster?'暂时没读到 X 视频封面。发布时会重试，也可在「修改内容」中自选封面。':
       partial&&doc.blocks.some(b=>b.kind==='video'&&S.player(b.url))?
        (problem||'原站未提供完整信息。')+'已保留嵌入卡片，可补充标题、封面和正文。':
       partial?'原站没有提供完整的图文信息，请补充后再预览。':
