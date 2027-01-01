@@ -193,6 +193,27 @@ window.BlinkPreview=(()=>{
    /^\/(?:amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb|media|card_img)\/(?:[\w-]+\/){0,5}[\w-]+(?:\.(?:jpe?g|webp|png)(?::\w+)?)?$/i.test(u.pathname)
  }
  const videoThumb=src=>/^https:\/\/pbs\.twimg\.com\/(?:amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb)\//.test(src)
+ async function posterMetadata(id,signal){
+  // One bounded retry for a transient failure of this public GET only. Never
+  // retry a publish, a rate limit, malformed metadata, or a cancelled preview.
+  for(let attempt=0;attempt<2&&!signal.aborted;attempt++){
+   if(attempt)await new Promise(done=>setTimeout(done,300))
+   if(signal.aborted)break
+   const ctrl=new AbortController(),cancel=()=>ctrl.abort()
+   const timer=setTimeout(cancel,attempt?3000:4000)
+   signal.addEventListener('abort',cancel,{once:true})
+   try{
+    const res=await fetch('https://api.fxtwitter.com/status/'+id,{
+     credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal:ctrl.signal})
+    if([408,500,502,503,504].includes(res.status)&&!res.headers.has('Retry-After'))continue
+    if(!res.ok||!/^application\/json\b/i.test(res.headers.get('Content-Type'))||Number(res.headers.get('Content-Length'))>600000)return ''
+    const text=await res.text()
+    return text.length<=600000?text:''
+   }catch{ /* Transient network failure or timeout. */ }
+   finally{clearTimeout(timer);signal.removeEventListener('abort',cancel)}
+  }
+  return ''
+ }
  async function withPoster(data,source,signal){
   const id=statusId(data.link||source),inputId=statusId(source)
   if(!id||signal.aborted||!['ready','partial'].includes(data.state)||(inputId&&inputId!==id))return data
@@ -200,22 +221,15 @@ window.BlinkPreview=(()=>{
   const merge=extra=>({...data,sourceCovers:[...new Set([...extra,...existing])]
    .sort((a,b)=>Number(videoThumb(b))-Number(videoThumb(a))).slice(0,4)})
   if(existing.some(videoThumb))return merge([])
-  const ctrl=new AbortController(),cancel=()=>ctrl.abort()
-  const timer=setTimeout(cancel,4000)
-  signal.addEventListener('abort',cancel,{once:true})
+  const text=await posterMetadata(id,signal)
+  if(!text||signal.aborted)return merge([])
   try{
-   const res=await fetch('https://api.fxtwitter.com/status/'+id,{
-    credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal:ctrl.signal})
-   if(!res.ok||!/^application\/json\b/i.test(res.headers.get('Content-Type'))||Number(res.headers.get('Content-Length'))>600000)return merge([])
-   const text=await res.text()
-   if(text.length>600000)return merge([])
    const {code,tweet}=JSON.parse(text)
    if(code!==200||tweet?.id!==id)return merge([])
    const media=tweet.media||{}
    const items=[media.videos,media.all,media.photos].flatMap(v=>Array.isArray(v)?v.slice(0,16):[])
    return merge([...items.map(v=>v?.thumbnail_url),...items.map(v=>v?.url)].filter(xImage))
   }catch{return merge([])}
-  finally{clearTimeout(timer);signal.removeEventListener('abort',cancel)}
  }
  async function identify(source,signal){
   const token=await owner.token()
