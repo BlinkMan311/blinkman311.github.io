@@ -1,4 +1,4 @@
-"""Read publicly available text and media URLs only. No sign-in, cookies or binary downloads."""
+"""Read public articles and media references. Only X's small cover rendition is cached."""
 import ipaddress, json, os, re, shutil, socket, subprocess, tempfile
 from urllib.parse import urlsplit, urljoin, urlencode, parse_qsl, unquote
 import requests
@@ -152,6 +152,75 @@ def page_covers(soup,info,url):
         add(node.get('poster') or node.get('href'))
     return choices
 
+def x_image(value):
+    """Recognize only media paths. Never request arbitrary URLs from a preview."""
+    if not public_link(value):return ''
+    u=urlsplit(value)
+    if u.scheme!='https' or u.netloc!='pbs.twimg.com' or u.fragment:return ''
+    if any(k not in ('name','format') for k,v in parse_qsl(u.query,keep_blank_values=True)):return ''
+    path=re.sub(r'\.(?:jpe?g|png|webp)(?::\w+)?$','',u.path,flags=re.I)
+    if not re.fullmatch(r'/(?:amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb|media|card_img)/(?:[\w-]+/){0,5}[\w-]+',path,re.ASCII):return ''
+    return path
+
+def x_poster(value):
+    return x_image(value).startswith(('/amplify_video_thumb/','/ext_tw_video_thumb/','/tweet_video_thumb/'))
+
+def _x_read(url,mime,limit):
+    """Bound time and size, forbid redirects and send no session or author credentials."""
+    validate(url)
+    with requests.get(url,headers={'Accept':mime,'User-Agent':UA},timeout=(3,5),
+                      stream=True,allow_redirects=False) as r:
+        if r.status_code!=200 or r.headers.get('Content-Type','').split(';')[0].strip().lower()!=mime:
+            return b''
+        if int(r.headers.get('Content-Length') or 0)>limit:return b''
+        result=bytearray()
+        for chunk in r.iter_content(32768):
+            if len(result)+len(chunk)>limit:return b''
+            result.extend(chunk)
+        return bytes(result)
+
+def x_media(number):
+    """Supplement oEmbed with public media metadata only, matched by exact post ID."""
+    if not re.fullmatch(r'[0-9]{5,25}',number):return []
+    try:
+        data=json.loads(_x_read('https://api.fxtwitter.com/status/'+number,'application/json',600000))
+        post=data.get('tweet') or {}
+        if data.get('code')!=200 or post.get('id')!=number:return []
+        media=post.get('media') or {}
+        videos=[];photos=[]
+        for group in ('videos','all','photos'):
+            for entry in (media.get(group) or [])[:16]:
+                if not isinstance(entry,dict):continue
+                thumb=entry.get('thumbnail_url')
+                if x_image(thumb):videos.append(thumb)
+                photo=entry.get('url')
+                if x_image(photo):photos.append(photo)
+        return list(dict.fromkeys(videos+photos))[:4]
+    except (ValueError,TypeError,AttributeError,RecursionError,requests.RequestException,OSError):
+        return []
+
+def x_small_cover(source):
+    """Fetch the CDN's own small, static WebP, never a video or original photo."""
+    path=x_image(source)
+    if not path:return b''
+    try:
+        image=_x_read('https://pbs.twimg.com'+path+'?format=webp&name=small','image/webp',350000)
+    except (ValueError,requests.RequestException,OSError):
+        return b''
+    # Only a simple, single-frame WebP chunk. Reject metadata, animation and tiny icons.
+    if len(image)<32 or image[:4]!=b'RIFF' or image[8:12]!=b'WEBP':return b''
+    num=lambda start,n:int.from_bytes(image[start:start+n],'little')
+    size=num(16,4)
+    if num(4,4)+8!=len(image) or size+20+size%2!=len(image):return b''
+    if image[12:16]==b'VP8 ' and image[23:26]==b'\x9d\x01\x2a':
+        w,h=num(26,2)&16383,num(28,2)&16383
+    elif image[12:16]==b'VP8L' and image[20]==47:
+        bits=num(21,4)
+        w,h=1+(bits&16383),1+((bits>>14)&16383)
+    else:return b''
+    if 160<=w<=1024 and 120<=h<=1024 and max(w,h)<=4*min(w,h):return image
+    return b''
+
 def x_covers(number):
     """Read the public X widget in a disposable, signed-out browser, if present."""
     if not re.fullmatch(r'[0-9]{5,25}',number):return []
@@ -172,9 +241,9 @@ def x_covers(number):
             images=[]
             for media in soup.select('video[poster],img[src]'):
                 src=cover_url(media.get('poster') or media.get('src'),widget)
-                if re.match(r'^https://pbs\.twimg\.com/(?:media|amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb|card_img)/',src) and src not in images:
+                if x_image(src) and src not in images:
                     images.append(src)
-            return images[:4]
+            return sorted(images,key=lambda ref:not x_poster(ref))[:4]
     except (OSError,subprocess.SubprocessError):
         return []
 
@@ -351,7 +420,7 @@ def collect(url,html=''):
             if has_media or not body:blocks.append(dict(kind='video',url=clean_link(url),title=''))
             post_data=inline(url,'video',(body.splitlines() or [name])[0][:65],post.get('author_name') or name,blocks)
             thumbnail=cover_url(post.get('thumbnail_url'),url)
-            post_data['covers']=[thumbnail] if thumbnail else x_covers(num)
+            post_data['covers']=[thumbnail] if x_image(thumbnail) else x_covers(num)
         except (KeyError,ValueError,requests.RequestException,OSError):
             post_data=inline(url,'video','@'+name+' 的帖子',name)
             post_data['covers']=x_covers(num)

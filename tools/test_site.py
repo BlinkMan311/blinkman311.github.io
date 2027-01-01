@@ -225,7 +225,8 @@ class Website(unittest.TestCase):
         mobile.build(self.root)
         self.assertNotIn(short,(self.root/'www'/'content.js').read_text(encoding='utf8'))
 
-    def test_share_aliases_keep_original_and_distinct_parts(self):
+    @patch.object(extract,'x_media',return_value=[])
+    def test_share_aliases_keep_original_and_distinct_parts(self,_lookup):
         x='https://x.com/first/status/12345678901'
         alias='https://twitter.com/other/status/12345678901?s=20'
         original=self.save(type='share',reviewedShare=True,link=x,author='First')
@@ -239,6 +240,65 @@ class Website(unittest.TestCase):
         second=base+'?p=2'
         self.assertIsNone(mobile.duplicate(self.root,second,second))
         self.assertNotEqual(mobile.share_identity('https://x.com.example.org/first/status/12345678901'),mobile.share_identity(x))
+
+    def test_x_video_before_photo_and_public_id_only(self):
+        link='https://x.com/owner/status/12345678901'
+        photo='https://pbs.twimg.com/media/demo.jpg'
+        poster='https://pbs.twimg.com/amplify_video_thumb/98765/img/demo.jpg'
+        media={'all':[{'url':photo},{'thumbnail_url':poster,'url':'https://video.twimg.com/m.mp4'}],
+               'videos':[{'thumbnail_url':poster}],'photos':[{'url':photo}]}
+        response=json.dumps({'code':200,'tweet':{'id':'12345678901','media':media}}).encode()
+        blocks=[extract.para('My note','quote'),extract.para('Approved text'),dict(kind='video',url=link)]
+        with patch.object(extract,'collect',side_effect=AssertionError),patch.object(extract,'_x_read',return_value=response) as get,patch.object(extract,'x_small_cover',return_value=b'small poster') as image:
+            item=self.save(type='share',reviewedShare=True,link=link+'?s=20',blocks=blocks,sourceCovers=[photo],translation='译文')
+            self.assertEqual(get.call_args.args[0],'https://api.fxtwitter.com/status/12345678901')
+            image.assert_called_once_with(poster)
+            cover=item['cover']
+            self.assertRegex(cover,r'^m\d+-x[0-9a-f]{12}\.webp$')
+            self.assertEqual(item['sourceCovers'],[cover,poster,photo])
+            self.assertEqual((item['body'],item['translation']),('My note\n\nApproved text','译文'))
+            self.assertEqual(item['blocks'][-1]['url'],link)
+            manual=self.save(id=item['id'],edition=item['edition'],coverOnly=True,cover=CUSTOM)
+            self.assertEqual(manual['cover'],CUSTOM)
+            again=self.save(id=item['id'],edition=manual['edition'],coverOnly=True,coverMode='auto')
+            self.assertEqual(again['cover'],cover)
+            mobile.build(self.root)
+            self.assertEqual((self.root/'www'/cover).read_bytes(),b'small poster')
+            page=(self.root/'www'/'p'/item['id']/'index.html').read_text(encoding='utf8')
+            self.assertIn('https://blinkman311.github.io/'+cover,page)
+            self.assertEqual(get.call_count,1)
+            self.assertEqual(image.call_count,1)
+            mobile.manage(self.root,'撤下内容',json.dumps({'id':item['id'],'edition':again['edition']}))
+            self.assertFalse((self.root/'shares'/cover).exists())
+    def test_x_failures_preserve_custom_and_remote(self):
+        link='https://twitter.com/demo/status/1234567890'
+        poster='https://pbs.twimg.com/ext_tw_video_thumb/123/img/demo.jpg'
+        doc=dict(type='share',reviewedShare=True,link=link,sourceCovers=[poster],
+                 blocks=[extract.para('Body'),dict(kind='video',url=link)])
+        with patch.object(extract,'x_media',side_effect=AssertionError),patch.object(extract,'_x_read',side_effect=OSError()) as get:
+            first=self.save(**doc,cover=CUSTOM,coverMode='custom')
+            get.assert_not_called()
+            self.assertEqual(first['cover'],CUSTOM)
+            again=self.save(id=first['id'],edition=first['edition'],coverOnly=True,coverMode='auto')
+            self.assertEqual(again['cover'],poster)
+            self.assertEqual(get.call_args.args[0],'https://pbs.twimg.com/ext_tw_video_thumb/123/img/demo?format=webp&name=small')
+            self.assertFalse(list((self.root/'shares').glob('*.webp')))
+    def test_x_unavailable_uses_body_without_refetch(self):
+        link='https://x.com/user/status/1234567890'
+        with patch.object(extract,'_x_read',side_effect=OSError()),patch.object(extract,'x_covers',return_value=[]),patch.object(extract,'collect',side_effect=AssertionError):
+            item=self.save(type='share',reviewedShare=True,link=link,blocks=[dict(kind='video',url=link),dict(kind='image',url=PIC)])
+            self.assertEqual(item['cover'],PIC)
+    def test_x_thumbnail_validation(self):
+        for bad in ('https://pbs.twimg.com/profile_images/123/icon.jpg','https://example.org/media/a.jpg',
+                    'https://pbs.twimg.com.example.org/media/photo.jpg','https://pbs.twimg.com/media/m.mp4',
+                    'https://pbs.twimg.com/media/a.jpg?token=x','http://pbs.twimg.com/media/a.png',
+                    'https://pbs.twimg.com/media/%2e%2e/private','https://pbs.twimg.com/media/foo/../../image'):
+            with patch.object(extract,'_x_read',side_effect=AssertionError):
+                self.assertFalse(extract.x_small_cover(bad))
+        for raw in (b'<html>blocked</html>',b'RIFF'+b'0'*55,b'{"code":200,"tweet":{"id":"12345","media":{"videos":[{"thumbnail_url":"https://pbs.twimg.com/media/not-this.jpg"}]}}}'):
+            with patch.object(extract,'_x_read',return_value=raw):
+                self.assertEqual(extract.x_media('1234567890'),[])
+                self.assertFalse(extract.x_small_cover('https://pbs.twimg.com/media/a.png'))
 
     def test_reviewed_long_document(self):
         def pack(raw):return 'gz1:'+base64.b64encode(gzip.compress(raw)).decode()

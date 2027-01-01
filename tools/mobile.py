@@ -83,6 +83,42 @@ def choose_cover(item,doc):
     else:cover=initial_cover(item)
     item.update(cover=cover,coverMode='custom' if custom else 'auto')
 
+def prepare_share_cover(root,item):
+    """Finish an automatic cover once, on publish. Do not re-read the edited body."""
+    if not item or item.get('type')!='share' or item.get('coverMode')=='custom':return
+    link=item.get('link','')
+    if extract.provider(link)!='X':return
+    match=re.search(r'/status(?:es)?/([0-9]{5,25})(?:/|$)',urlsplit(link).path)
+    if not match or not re.fullmatch(r'[A-Za-z0-9_-]+',item['id']):return
+    folder=root/'shares'
+    sources=list(item.get('sourceCovers',[]))
+    # Keep previously published local artwork, even when restoring automatic mode.
+    if sources and re.fullmatch(r'[\w-]+\.(?:webp|png|jpe?g|avif)',sources[0],re.ASCII):
+        if any((d/sources[0]).is_file() for d in (folder,root/'public')):return
+        sources.pop(0)
+    # X oEmbed often supplies the complete text and player without a thumbnail.
+    # The studio may have already looked up the poster. Retry by public ID only.
+    media=[s for s in sources if extract.x_image(s)]
+    has_player=any(b['kind']=='video' for b in item.get('blocks',[]))
+    if not any(map(extract.x_poster,media)) and (not media or has_player):
+        media=extract.x_media(match[1])+media
+    if not media and has_player:
+        media=extract.x_covers(match[1])
+    media=sorted(dict.fromkeys(media),key=lambda s:not extract.x_poster(s))
+    sources=[s for s in sources if urlsplit(s).hostname!='pbs.twimg.com' or extract.x_image(s)]
+    choices=list(dict.fromkeys(media+sources))
+    for remote in media[:2]:
+        small=extract.x_small_cover(remote)
+        if not small:continue
+        digest=hashlib.sha256(small).hexdigest()[:12]
+        name=f"{item['id']}-x{digest}.webp"
+        (folder/name).write_bytes(small)
+        choices.insert(0,name)
+        break
+    if choices:item['sourceCovers']=choices[:4]
+    else:item.pop('sourceCovers',None)
+    choose_cover(item,{'coverMode':'auto'})
+
 def load_article(url):
     url=resource(url)
     try:
@@ -261,6 +297,7 @@ def manage(root,mode,payload):
         choose_cover(item,doc)
         if not old and any(x['type']==kind and x['title']==title and x.get('body')==item['body'] for x in catalog(root)):
             raise ValueError('相同内容已经发布。')
+    prepare_share_cover(root,item)
     if mobile:
         if item is None:outfile.unlink()
         else:outfile.write_text(json.dumps(item,ensure_ascii=False,indent=2)+'\n',encoding='utf8')
@@ -321,6 +358,7 @@ def update(root,mode,raw='',note='',title='',tag='',full=True,entry=''):
     remember_covers(item,data)
     choose_cover(item,options)
     directory.mkdir(exist_ok=True)
+    prepare_share_cover(root,item)
     (directory/(ident+'.json')).write_text(json.dumps(item,ensure_ascii=False,indent=2)+'\n',encoding='utf8')
     print('已发布整理后的内容，外部媒体仅引用源地址。')
 
@@ -332,7 +370,7 @@ def build(root):
     for x in mobile:
         x.pop('source',None)
         for img in [x.get('cover',''),*x.get('sourceCovers',[]),*x.get('media',[]),*x.get('gallery',[]),*(b['url'] for b in x.get('blocks',[]) if b['kind']=='image')]:
-            if re.fullmatch(r'[A-Za-z0-9_-]+-[0-9]+\.webp',img) and (root/'shares'/img).is_file():shutil.copyfile(root/'shares'/img,site/img)
+            if re.fullmatch(r'[A-Za-z0-9_-]+-(?:[0-9]+|x[0-9a-f]{12})\.webp',img) and (root/'shares'/img).is_file():shutil.copyfile(root/'shares'/img,site/img)
     (site/'content.js').write_text('window.BLOG = '+json.dumps(mobile,ensure_ascii=False,indent=2)+';\n',encoding='utf8')
 
     version=hashlib.sha256((site/'content.js').read_bytes()).hexdigest()[:16]
