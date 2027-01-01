@@ -61,6 +61,10 @@
   "link": "https://x.com/Tesla/status/2138675713834365309",
   "platform": "X",
   "author": "Tesla",
-  "cover": "",
-  "coverMode": "auto"
+  "cover": "m1798789488751155318-xdd171789c8a2.webp",
+  "coverMode": "auto",
+  "sourceCovers": [
+    "m1798789488751155318-xdd171789c8a2.webp",
+    "https://pbs.twimg.com/amplify_video_thumb/2138675508095152128/img/iGItSQDo5zX4ulAl.jpg"
+  ]
 }
