@@ -288,6 +288,28 @@ class Website(unittest.TestCase):
         with patch.object(extract,'_x_read',side_effect=OSError()),patch.object(extract,'x_covers',return_value=[]),patch.object(extract,'collect',side_effect=AssertionError):
             item=self.save(type='share',reviewedShare=True,link=link,blocks=[dict(kind='video',url=link),dict(kind='image',url=PIC)])
             self.assertEqual(item['cover'],PIC)
+    def test_x_retry_only_public_reads(self):
+        url='https://api.fxtwitter.com/status/1234567890'
+        with patch.object(extract,'validate'),patch.object(extract.time,'sleep'),patch.object(extract.requests,'get') as get:
+            r=get.return_value.__enter__.return_value
+            r.headers={'Content-Type':'application/json'}
+            r.iter_content.return_value=[b'{}']
+            r.status_code=200
+            get.side_effect=[extract.requests.Timeout(),get.return_value]
+            self.assertEqual(extract._x_read(url,'application/json',32),b'{}')
+            self.assertEqual(get.call_count,2)
+            self.assertFalse(get.call_args.kwargs['allow_redirects'])
+            get.side_effect=None
+            for status,count in [(503,2),(429,1),(403,1),(404,1),(302,1)]:
+                get.reset_mock()
+                r.status_code=status
+                self.assertEqual(extract._x_read(url,'application/json',32),b'')
+                self.assertEqual(get.call_count,count)
+            get.reset_mock()
+            r.headers['Retry-After']='120'
+            r.status_code=503
+            self.assertEqual(extract._x_read(url,'application/json',32),b'')
+            self.assertEqual(get.call_count,1)
     def test_x_thumbnail_validation(self):
         for bad in ('https://pbs.twimg.com/profile_images/123/icon.jpg','https://example.org/media/a.jpg',
                     'https://pbs.twimg.com.example.org/media/photo.jpg','https://pbs.twimg.com/media/m.mp4',

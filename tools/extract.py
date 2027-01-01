@@ -1,5 +1,5 @@
 """Read public articles and media references. Only X's small cover rendition is cached."""
-import ipaddress, json, os, re, shutil, socket, subprocess, tempfile
+import ipaddress, json, os, re, shutil, socket, subprocess, tempfile, time
 from urllib.parse import urlsplit, urljoin, urlencode, parse_qsl, unquote
 import requests
 from bs4 import BeautifulSoup, Comment, NavigableString
@@ -167,9 +167,21 @@ def x_poster(value):
 
 def _x_read(url,mime,limit):
     """Bound time and size, forbid redirects and send no session or author credentials."""
+    for attempt in range(2):
+        if attempt:time.sleep(0.3)
+        try:
+            result=_x_request(url,mime,limit)
+            if result is not None:return result
+        except (requests.Timeout,requests.ConnectionError,requests.exceptions.ChunkedEncodingError,socket.gaierror):
+            continue
+    return b''
+
+def _x_request(url,mime,limit):
+    """Only transient errors return None. An access denial or a rate limit is final."""
     validate(url)
     with requests.get(url,headers={'Accept':mime,'User-Agent':UA},timeout=(3,5),
                       stream=True,allow_redirects=False) as r:
+        if r.status_code in (408,500,502,503,504) and 'Retry-After' not in r.headers:return None
         if r.status_code!=200 or r.headers.get('Content-Type','').split(';')[0].strip().lower()!=mime:
             return b''
         if int(r.headers.get('Content-Length') or 0)>limit:return b''
