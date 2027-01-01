@@ -1,0 +1,66 @@
+{
+  "id": "m1798789488751155318",
+  "type": "share",
+  "edition": "1798789488751155318",
+  "date": "2027-01-01",
+  "title": "Optimus Gen 3",
+  "tag": "人形机器人",
+  "summary": "中国足球迎来了强劲对手",
+  "body": "中国足球迎来了强劲对手\n\nOptimus Gen 3\n\nEverything you see is autonomous & no teleop, running fully based on the cameras & the AI compute on the bot itself.\n\nJoin us @Tesla_Optimus!",
+  "blocks": [
+    {
+      "kind": "quote",
+      "align": "",
+      "runs": [
+        {
+          "t": "中国足球迎来了强劲对手"
+        }
+      ]
+    },
+    {
+      "kind": "p",
+      "align": "",
+      "runs": [
+        {
+          "t": "Optimus Gen 3"
+        }
+      ]
+    },
+    {
+      "kind": "p",
+      "align": "",
+      "runs": [
+        {
+          "t": "Everything you see is autonomous & no teleop, running fully based on the cameras & the AI compute on the bot itself."
+        }
+      ]
+    },
+    {
+      "kind": "p",
+      "align": "",
+      "runs": [
+        {
+          "t": "Join us "
+        },
+        {
+          "t": "@Tesla_Optimus",
+          "href": "https://x.com/Tesla_Optimus?ref_src=twsrc%5Etfw"
+        },
+        {
+          "t": "!"
+        }
+      ]
+    },
+    {
+      "kind": "video",
+      "title": "",
+      "url": "https://x.com/Tesla/status/2138675713834365309"
+    }
+  ],
+  "translation": "Optimus Gen 3\n\n你所看到的一切都是自主完成的，没有遥操作，完全基于摄像头和机器人自身的AI计算运行。",
+  "link": "https://x.com/Tesla/status/2138675713834365309",
+  "platform": "X",
+  "author": "Tesla",
+  "cover": "",
+  "coverMode": "auto"
+}
